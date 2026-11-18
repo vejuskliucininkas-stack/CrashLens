@@ -116,10 +116,15 @@ QPushButton#Choice { padding: 14px 20px; border-radius: 12px; }
 QPushButton#Choice:checked { border: 2px solid $accent; background: $accent_soft; color: $accent;
     font-weight: 700; }
 QCheckBox { spacing: 10px; }
+QCheckBox::indicator { width: 18px; height: 18px; border: 2px solid $muted; border-radius: 5px;
+    background: $card; }
+QCheckBox::indicator:hover { border-color: $accent; }
+QCheckBox::indicator:checked { background: $accent; border-color: $accent; image: url($check); }
+QCheckBox::indicator:disabled { border-color: $border; }
 QComboBox { background: $card; border: 1px solid $border; border-radius: 10px; padding: 8px 12px; }
 QComboBox::drop-down { border: none; width: 28px; }
-QComboBox::down-arrow { width: 0; height: 0; border-left: 5px solid transparent;
-    border-right: 5px solid transparent; border-top: 6px solid $muted; margin-right: 10px; }
+QComboBox::down-arrow { image: url($chevron); width: 16px; height: 16px;
+    margin-right: 10px; }
 QComboBox QAbstractItemView { background: $card; color: $text; border: 1px solid $border;
     selection-background-color: $accent_soft; selection-color: $text; }
 QListWidget, QTableWidget, QTextBrowser, QPlainTextEdit { background: $card; color: $text;
@@ -182,10 +187,29 @@ def base_pt() -> int:
     return _state["pt"]
 
 
-def build_qss(mode_name: str, pt: int) -> str:
+def _icon_file(name: str, color: str, mode_name: str, size: int, width: float) -> str:
+    """Write a small icon used by the style sheet; returns a QSS-friendly path ('' on failure)."""
+    import tempfile
+    from pathlib import Path
+
+    from crashlens.gui import icons
+
+    tag = color.lstrip("#").lower()
+    path = Path(tempfile.gettempdir()) / f"crashlens-{name}-{mode_name}-{tag}-{size}.png"
+    try:
+        if not path.exists():
+            icons.pixmap(name, color, size=size, width=width, scale=1.0).save(str(path))
+        return path.as_posix()
+    except Exception:
+        return ""
+
+
+def build_qss(mode_name: str, pt: int, check: str = "", chevron: str = "") -> str:
     c = DARK if mode_name == "dark" else LIGHT
     return _QSS.substitute(
         c,
+        check=check,
+        chevron=chevron,
         pt=pt,
         small=max(pt - 1, 9),
         h3=round(pt * 1.2),
@@ -232,7 +256,10 @@ def apply(app: QApplication, settings: Settings) -> str:
     font = QFont(app.font())
     font.setPointSize(pt)
     app.setFont(font)
-    app.setStyleSheet(build_qss(mode_name, pt))
+    c = colors()
+    check = _icon_file("check", c["accent_text"], mode_name, 14, 2.4)
+    chevron = _icon_file("chevron", c["muted"], mode_name, 16, 2.0)
+    app.setStyleSheet(build_qss(mode_name, pt, check, chevron))
     return mode_name
 
 

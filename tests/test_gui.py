@@ -250,3 +250,41 @@ def test_fix_everything_runs_marks_fixed_and_rechecks(qtbot, window, monkeypatch
     assert window.fixed_banner.isVisibleTo(window)
     assert "fixed" in window.fixed_banner.findChild(QLabel).text()
     assert not window._repair_running
+
+
+def test_polish_placeholders_icons_toast_and_window_memory(qtbot, env):
+    from crashlens.gui.toast import Toast
+
+    w = MainWindow(env, Settings(welcomed=True))
+    qtbot.addWidget(w)
+    w.show()
+    # placeholder tiles before the first scan, icons on every menu item
+    assert w.tiles_grid.count() == 6
+    assert all(not w.nav.item(i).icon().isNull() for i in range(w.nav.count()))
+    with qtbot.waitSignal(w.scan_completed, timeout=10000):
+        w.start_scan()
+    assert isinstance(w._toast, Toast) and "Scan finished" in w._toast.label.text()
+    assert w.verdict_title.text() in w._toast.label.text()
+    # remembers the window size
+    w.resize(1000, 700)
+    w.close()
+    saved = Settings.load(env.settings_path)
+    assert saved.geometry
+    from PySide6.QtCore import QByteArray
+
+    w2 = MainWindow(env, saved)
+    qtbot.addWidget(w2)
+    # the test screen is small, so check the saved geometry is valid rather than its size
+    assert w2.restoreGeometry(QByteArray.fromBase64(saved.geometry.encode()))
+
+
+def test_score_ring_animates(qtbot):
+    from crashlens.gui.dashboard import ScoreRing
+
+    ring = ScoreRing()
+    qtbot.addWidget(ring)
+    ring.set_score(80)
+    assert ring.score == 80
+    qtbot.waitUntil(lambda: round(ring._shown) == 80, timeout=3000)
+    ring.set_score(None)
+    assert ring._shown == 0

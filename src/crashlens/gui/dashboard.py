@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
@@ -15,18 +15,34 @@ GB = 1024**3
 
 
 class ScoreRing(QWidget):
-    """A ring showing 0-100. ``score=None`` draws an empty ring with a dash."""
+    """A ring showing 0-100 that fills up smoothly. ``score=None`` draws a dash."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.score: int | None = None
+        self._shown = 0.0  # the animated value currently drawn
         self.setFixedSize(148, 148)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(900)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._tick)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
         return QSize(148, 148)
 
-    def set_score(self, score: int | None) -> None:
+    def set_score(self, score: int | None, animate: bool = True) -> None:
         self.score = score
+        self._anim.stop()
+        if score is None or not animate:
+            self._shown = float(score or 0)
+            self.update()
+            return
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(float(score))
+        self._anim.start()
+
+    def _tick(self, value) -> None:
+        self._shown = float(value)
         self.update()
 
     def color(self) -> str:
@@ -43,19 +59,18 @@ class ScoreRing(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w = 12
         rect = QRectF(w / 2 + 2, w / 2 + 2, self.width() - w - 4, self.height() - w - 4)
-        p.setPen(
-            QPen(QColor(theme.color("border")), w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-        )
+        cap = Qt.PenCapStyle.RoundCap
+        p.setPen(QPen(QColor(theme.color("border")), w, Qt.PenStyle.SolidLine, cap))
         p.drawArc(rect, 0, 360 * 16)
-        if self.score is not None and self.score > 0:
-            p.setPen(QPen(QColor(self.color()), w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawArc(rect, 90 * 16, -int(360 * 16 * self.score / 100))
+        if self.score is not None and self._shown > 0:
+            p.setPen(QPen(QColor(self.color()), w, Qt.PenStyle.SolidLine, cap))
+            p.drawArc(rect, 90 * 16, -int(360 * 16 * self._shown / 100))
         p.setPen(QColor(theme.color("text")))
         f = QFont(self.font())
         f.setPointSize(round(theme.base_pt() * 2.6))
         f.setWeight(QFont.Weight.Bold)
         p.setFont(f)
-        text = "-" if self.score is None else str(self.score)
+        text = "\u2013" if self.score is None else str(round(self._shown))
         p.drawText(self.rect().adjusted(0, -10, 0, -10), Qt.AlignmentFlag.AlignCenter, text)
         f.setPointSize(max(theme.base_pt() - 1, 8))
         f.setWeight(QFont.Weight.Normal)
@@ -219,3 +234,18 @@ def tiles_from_metrics(m: dict[str, Any]) -> list[TileInfo]:
             )
         )
     return tiles
+
+
+def placeholder_tiles() -> list[TileInfo]:
+    """Shown before the first scan, so the dashboard never looks empty."""
+    return [
+        TileInfo(caption, "\u2013", "Scan to see")
+        for caption in (
+            "Windows",
+            "Memory",
+            "Running for",
+            "Drive C:",
+            "Last Windows update",
+            "Virus protection",
+        )
+    ]

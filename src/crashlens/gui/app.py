@@ -16,6 +16,14 @@ from crashlens.gui import style as theme
 from crashlens.gui.main_window import MainWindow
 
 
+def close_splash() -> None:
+    """Close the 'CrashLens is starting' picture shown by the .exe while it unpacks."""
+    with contextlib.suppress(Exception):  # pyi_splash only exists inside the built .exe
+        import pyi_splash
+
+        pyi_splash.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crashlens-gui")
     parser.add_argument("--demo", action="store_true", help="use sample data")
@@ -35,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         theme.apply(app, settings)
         window = MainWindow(env, settings)
     except Exception as exc:  # show the problem instead of closing silently
+        close_splash()
         QMessageBox.critical(
             None,
             APP_NAME,
@@ -48,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
             lambda *_: window.apply_look() if window.settings.theme == "system" else None
         )
     window.show()
+    close_splash()
     return app.exec()
 
 
@@ -67,6 +77,7 @@ def _selftest() -> int:
     theme.apply(app, settings)
     window = MainWindow(env, settings)
     window.show()
+    close_splash()
     result = {"code": 1}
 
     def done(report) -> None:

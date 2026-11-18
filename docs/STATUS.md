@@ -1,10 +1,10 @@
 # CrashLens status
 
-Version 0.1.0. Updated as work lands.
+Version 0.2.0. Updated as work lands.
 
 ## How it has been tested
 
-- 155 automated tests (unit, CLI, headless GUI) pass on Linux with recorded /
+- 157 automated tests (unit, CLI, headless GUI) pass on Linux with recorded /
   fictional Windows data (`FakeRunner`, demo mode).
 - The .exe is built, self-tested and run against a real Windows machine (GitHub's
   Windows Server 2025 runner) on every change. Testing on the owner's own PC has started.
@@ -60,7 +60,10 @@ App
       verdict and problem cards with "Fix it" / "Tell me more", small things folded
 - [x] Settings: light / dark / follow Windows, three text sizes, look-back period,
       expert mode (saved to %LOCALAPPDATA%\\CrashLens\\settings.json)
-- [x] Logo and app icon
+- [x] Logo and app icon; startup splash in the .exe; version details in file Properties
+- [x] Polish: menu icons, animated health score, placeholder tiles before the first scan,
+      fade-away notices, styled checkboxes and dropdowns, remembers window size,
+      About section with update link, F5 to scan
 - [x] Dashboard: health score (0-100), tiles for Windows, memory, uptime, every drive,
       stability, last update, virus protection, startup programs
 - [x] Old problems (not seen for 7 days) folded into "Not happened recently";

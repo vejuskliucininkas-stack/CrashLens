@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import html
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -43,16 +44,19 @@ from crashlens.core.platform import relaunch_as_admin
 from crashlens.core.settings import LOOKBACK_CHOICES, Settings
 from crashlens.environment import Environment
 from crashlens.fixplan import FixPlan, build_plan
-from crashlens.gui import friendly, logo
+from crashlens.gui import friendly, icons, logo
 from crashlens.gui import style as theme
-from crashlens.gui.dashboard import ScoreRing, Tile, tiles_from_metrics
+from crashlens.gui.dashboard import ScoreRing, Tile, placeholder_tiles, tiles_from_metrics
 from crashlens.gui.dialogs import ConfirmRepairDialog, FindingDialog, FixAllDialog, button, label
+from crashlens.gui.toast import Toast
 from crashlens.gui.workers import BatchRepairWorker, RepairWorker, ScanWorker
 from crashlens.repairs.catalog import REPAIRS
 from crashlens.report import render, write_report
 from crashlens.triage import Triage, ago, is_event, score_label, triage
 
 P_WELCOME, P_HOME, P_FIX, P_HELP, P_SETTINGS, P_DETAILS = range(6)
+NAV_ICONS = ("home", "fix", "help", "settings", "details")
+RELEASES_URL = "https://github.com/vejuskliucininkas-stack/CrashLens/releases/latest"
 NAV = [
     ("Home", P_HOME),
     ("Fix tools", P_FIX),
@@ -186,6 +190,11 @@ class MainWindow(QMainWindow):
         rl.addWidget(self.stack, 1)
         root_lay.addWidget(right, 1)
         self.setCentralWidget(root)
+        self._toast: Toast | None = None
+        QShortcut(QKeySequence("F5"), self, activated=self.start_scan)
+        if self.settings.geometry:
+            with contextlib.suppress(Exception):
+                self.restoreGeometry(QByteArray.fromBase64(self.settings.geometry.encode()))
 
         self._sync_settings_widgets()
         self._apply_details_visibility()
@@ -221,12 +230,20 @@ class MainWindow(QMainWindow):
         self.nav = QListWidget()
         self.nav.setObjectName("Nav")
         self.nav.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.nav.setIconSize(QSize(20, 20))
         for text, _ in NAV:
             self.nav.addItem(QListWidgetItem(text))
+        self._paint_nav_icons()
         self.nav.currentRowChanged.connect(self._on_nav)
         lay.addWidget(self.nav, 1)
         lay.addWidget(label(f"    Version {__version__}", "Small", wrap=False))
         return side
+
+    def _paint_nav_icons(self) -> None:
+        for row, name in enumerate(NAV_ICONS):
+            item = self.nav.item(row)
+            if item is not None:
+                item.setIcon(icons.icon(name, theme.color("muted"), theme.color("accent")))
 
     def _build_busy_banner(self) -> QFrame:
         frame = QFrame()
@@ -400,6 +417,8 @@ class MainWindow(QMainWindow):
         self.tiles_grid = QGridLayout()
         self.tiles_grid.setSpacing(12)
         self.tiles_grid.setContentsMargins(0, 0, 0, 0)
+        for i, info in enumerate(placeholder_tiles()):
+            self.tiles_grid.addWidget(Tile(info), i // 3, i % 3)
         tiles_box = QWidget()
         tiles_box.setLayout(self.tiles_grid)
         lay.addWidget(tiles_box)
@@ -674,6 +693,32 @@ class MainWindow(QMainWindow):
         self.details_box.toggled.connect(self._set_details)
         cl.addWidget(self.details_box)
         lay.addWidget(card)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        about = QHBoxLayout()
+        about.setSpacing(16)
+        mark = QLabel()
+        mark.setPixmap(logo.pixmap(56))
+        about.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        info = QVBoxLayout()
+        info.setSpacing(2)
+        info.addWidget(label(f"CrashLens {__version__}", "H2"))
+        info.addWidget(
+            label(
+                "Finds out why your PC crashes, freezes or slows down - and "
+                "fixes it. Every fix asks you first.",
+                "Muted",
+            )
+        )
+        links = QHBoxLayout()
+        upd = button("Check for a new version", "Link")
+        upd.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(RELEASES_URL)))
+        links.addWidget(upd)
+        links.addStretch(1)
+        info.addLayout(links)
+        about.addLayout(info, 1)
+        cl.addLayout(about)
+        lay.addWidget(card)
         lay.addStretch(1)
         return area
 
@@ -779,8 +824,14 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             theme.apply(app, self.settings)
+        self._paint_nav_icons()
         if self.report:
             self._render_results()
+        else:
+            _clear(self.tiles_grid)
+            for i, info in enumerate(placeholder_tiles()):
+                self.tiles_grid.addWidget(Tile(info), i // 3, i % 3)
+            self.ring.update()
         self._render_fix_tools()
 
     # ================================================================== scanning
@@ -850,6 +901,12 @@ class MainWindow(QMainWindow):
             self.fixed_banner.setVisible(True)
         else:
             self.fixed_banner.setVisible(False)
+        if before is None:
+            done = self.verdict_title.text()
+            healthy = not self.triaged().problems
+            self.notify(
+                f"<b>Scan finished.</b> {html.escape(done)}.", "ok" if healthy else "warn", ms=4000
+            )
         self.scan_completed.emit(report)
 
     def triaged(self) -> Triage:
@@ -1121,8 +1178,12 @@ class MainWindow(QMainWindow):
             self.settings.save(self.env.settings_path)
         for o in outcomes:
             self.repair_completed.emit(o)
-        if QApplication.platformName() != "offscreen" and self.isVisible():
-            QMessageBox.information(self, title, text)
+        level = "ok" if len(worked) == len(outcomes) else ("warn" if worked else "bad")
+        self.notify(
+            f"<b>{html.escape(title)}</b><br>" + html.escape(text).replace(chr(10), "<br>"),
+            level,
+            ms=9000,
+        )
         if recheck:
             self.go(P_HOME)
             self.start_scan()
@@ -1240,6 +1301,22 @@ class MainWindow(QMainWindow):
 
     # ================================================================== helpers
 
+    def notify(self, html_text: str, level: str = "ok", ms: int = 6000) -> Toast:
+        """Show a small notice in the corner that disappears by itself."""
+        if self._toast is not None:
+            with contextlib.suppress(RuntimeError):  # already gone
+                self._toast.dismiss()
+        self._toast = Toast(self.centralWidget(), html_text, level, ms)
+        return self._toast
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        if self._toast is not None:
+            try:
+                self._toast.place()
+            except RuntimeError:
+                self._toast = None
+
     def _start(self, worker) -> None:
         thread = QThread(self)
         worker.moveToThread(thread)
@@ -1262,6 +1339,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, APP_NAME, "CrashLens couldn't restart as administrator.")
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self.settings.geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
+        self.settings.save(self.env.settings_path)
         if self._scan_worker:
             self._scan_worker.cancel()
         for thread, _ in list(self._threads):

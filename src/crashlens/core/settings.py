@@ -30,11 +30,13 @@ class Settings:
     welcomed: bool = False  # the welcome screen was shown once
     # finding id -> ISO time it was marked as fixed (comes back if it happens again later)
     resolved: dict[str, str] = field(default_factory=dict)
+    geometry: str = ""  # window size and position (Qt saveGeometry, base64)
 
     def validated(self) -> Settings:
         return Settings(
             welcomed=bool(self.welcomed),
             resolved=_clean_resolved(self.resolved),
+            geometry=self.geometry if isinstance(self.geometry, str) else "",
             theme=self.theme if self.theme in THEMES else "system",
             text_size=self.text_size if self.text_size in TEXT_SIZES else "normal",
             lookback_days=(self.lookback_days if self.lookback_days in LOOKBACK_CHOICES else 30),
