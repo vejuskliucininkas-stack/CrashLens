@@ -1,6 +1,8 @@
-"""The CrashLens logo, drawn in code: a lens with a heartbeat line inside."""
+"""The CrashLens logo, drawn in code (sharp at any size)."""
 
 from __future__ import annotations
+
+import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
@@ -14,43 +16,59 @@ from PySide6.QtGui import (
     QPixmap,
 )
 
-BLUE_TOP = "#3b82f6"
-BLUE_BOTTOM = "#1d4ed8"
+# A camera-lens aperture with one blade knocked out of place: "lens" + "something
+# is off" - the thing CrashLens finds.
+TILE_TOP = "#1e293b"
+TILE_BOTTOM = "#0b1120"
+RIM = "#334155"
+BLADES = ("#38bdf8", None, "#2563eb", "#1d4ed8", "#3b82f6", "#60a5fa")
+ODD_BLADE = ("#f59e0b", "#fcd34d")  # amber gradient
 
 
 def draw(p: QPainter, size: float) -> None:
     s = size
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    # rounded square tile
-    grad = QLinearGradient(0, 0, s, s)
-    grad.setColorAt(0, QColor(BLUE_TOP))
-    grad.setColorAt(1, QColor(BLUE_BOTTOM))
+    g = QLinearGradient(0, 0, 0, s)
+    g.setColorAt(0, QColor(TILE_TOP))
+    g.setColorAt(1, QColor(TILE_BOTTOM))
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QBrush(grad))
-    p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.24, s * 0.24)
-    # lens ring
-    white = QColor("#ffffff")
-    ring = QPen(white, s * 0.085)
-    ring.setCapStyle(Qt.PenCapStyle.RoundCap)
-    p.setPen(ring)
+    p.setBrush(QBrush(g))
+    p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.23, s * 0.23)
+
+    cx = cy = s / 2
+    r = s * 0.33
+    p.setPen(QPen(QColor(RIM), s * 0.035))
     p.setBrush(Qt.BrushStyle.NoBrush)
-    c = QPointF(s * 0.44, s * 0.44)
-    r = s * 0.25
-    p.drawEllipse(c, r, r)
-    # handle
-    handle = QPen(white, s * 0.11)
-    handle.setCapStyle(Qt.PenCapStyle.RoundCap)
-    p.setPen(handle)
-    p.drawLine(QPointF(s * 0.63, s * 0.63), QPointF(s * 0.80, s * 0.80))
-    # heartbeat line inside the lens
-    beat = QPen(white, s * 0.05)
-    beat.setCapStyle(Qt.PenCapStyle.RoundCap)
-    beat.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(beat)
-    path = QPainterPath(QPointF(s * 0.26, s * 0.45))
-    for x, y in ((0.35, 0.45), (0.40, 0.33), (0.47, 0.56), (0.52, 0.42), (0.62, 0.42)):
-        path.lineTo(QPointF(s * x, s * y))
-    p.drawPath(path)
+    p.drawEllipse(QPointF(cx, cy), r + s * 0.045, r + s * 0.045)
+
+    swirl, hole, kick = 18, 0.12, 0.05
+    inner = [
+        QPointF(
+            cx + s * hole * math.cos(math.radians(i * 60 - 90)),
+            cy + s * hole * math.sin(math.radians(i * 60 - 90)),
+        )
+        for i in range(6)
+    ]
+    for i in range(6):
+        a0 = i * 60 - 90 + swirl
+        path = QPainterPath(inner[i])
+        path.lineTo(cx + r * math.cos(math.radians(a0)), cy + r * math.sin(math.radians(a0)))
+        path.arcTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), -a0, -60)
+        path.lineTo(inner[(i + 1) % 6])
+        path.closeSubpath()
+        p.save()
+        if BLADES[i] is None:
+            mid = math.radians(a0 + 30)
+            p.translate(s * kick * math.cos(mid), s * kick * math.sin(mid))
+            bg = QLinearGradient(cx, cy, cx + r * math.cos(mid), cy + r * math.sin(mid))
+            bg.setColorAt(0, QColor(ODD_BLADE[0]))
+            bg.setColorAt(1, QColor(ODD_BLADE[1]))
+            p.setBrush(QBrush(bg))
+        else:
+            p.setBrush(QColor(BLADES[i]))
+        p.setPen(QPen(QColor(TILE_BOTTOM), s * 0.018))
+        p.drawPath(path)
+        p.restore()
 
 
 def pixmap(size: int) -> QPixmap:

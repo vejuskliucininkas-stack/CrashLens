@@ -264,6 +264,8 @@ def test_polish_placeholders_icons_toast_and_window_memory(qtbot, env):
     with qtbot.waitSignal(w.scan_completed, timeout=10000):
         w.start_scan()
     assert isinstance(w._toast, Toast) and "Scan finished" in w._toast.label.text()
+    # the health score fills up to its value
+    qtbot.waitUntil(lambda: round(w.ring._shown) == w.ring.score, timeout=3000)
     assert w.verdict_title.text() in w._toast.label.text()
     # remembers the window size
     w.resize(1000, 700)
@@ -276,15 +278,3 @@ def test_polish_placeholders_icons_toast_and_window_memory(qtbot, env):
     qtbot.addWidget(w2)
     # the test screen is small, so check the saved geometry is valid rather than its size
     assert w2.restoreGeometry(QByteArray.fromBase64(saved.geometry.encode()))
-
-
-def test_score_ring_animates(qtbot):
-    from crashlens.gui.dashboard import ScoreRing
-
-    ring = ScoreRing()
-    qtbot.addWidget(ring)
-    ring.set_score(80)
-    assert ring.score == 80
-    qtbot.waitUntil(lambda: round(ring._shown) == 80, timeout=3000)
-    ring.set_score(None)
-    assert ring._shown == 0

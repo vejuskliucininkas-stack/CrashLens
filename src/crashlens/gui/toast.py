@@ -37,7 +37,12 @@ class Toast(QFrame):
         self.show()
         self.raise_()
         self._fade(1.0)
-        QTimer.singleShot(ms, self.dismiss)
+        # The timer belongs to the notice, so it can never fire after the notice is gone.
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.dismiss)
+        self._timer.start(ms)
+        self._closing = False
 
     def place(self) -> None:
         parent = self.parentWidget()
@@ -54,6 +59,10 @@ class Toast(QFrame):
         self._anim.start()
 
     def dismiss(self) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        self._timer.stop()
         self._fade(0.0)
         self._anim.finished.connect(self.deleteLater)
 

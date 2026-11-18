@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtCore import QElapsedTimer, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
@@ -22,27 +22,38 @@ class ScoreRing(QWidget):
         self.score: int | None = None
         self._shown = 0.0  # the animated value currently drawn
         self.setFixedSize(148, 148)
-        self._anim = QVariantAnimation(self)
-        self._anim.setDuration(900)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._anim.valueChanged.connect(self._tick)
+        # A plain timer drives the fill-up animation (no QVariantAnimation object, which
+        # could be cleaned up in the wrong order when the program exits).
+        self._target = 0.0
+        self._clock = QElapsedTimer()
+        self._timer = QTimer(self)
+        self._timer.setInterval(16)
+        self._timer.timeout.connect(self._tick)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
         return QSize(148, 148)
 
     def set_score(self, score: int | None, animate: bool = True) -> None:
         self.score = score
-        self._anim.stop()
+        self._timer.stop()
         if score is None or not animate:
             self._shown = float(score or 0)
             self.update()
             return
-        self._anim.setStartValue(0.0)
-        self._anim.setEndValue(float(score))
-        self._anim.start()
+        self._shown = 0.0
+        self._target = float(score)
+        self._clock.start()
+        self._timer.start()
 
-    def _tick(self, value) -> None:
-        self._shown = float(value)
+    DURATION_MS = 900
+
+    def _tick(self) -> None:
+        t = min(1.0, self._clock.elapsed() / self.DURATION_MS)
+        eased = 1 - (1 - t) ** 3  # ease-out
+        self._shown = self._target * eased
+        if t >= 1.0:
+            self._shown = self._target
+            self._timer.stop()
         self.update()
 
     def color(self) -> str:
