@@ -18,6 +18,7 @@ from PySide6.QtCore import (
     QTimer,
     QUrl,
     Signal,
+    Slot,
 )
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -1362,14 +1363,21 @@ class MainWindow(QMainWindow):
         thread.started.connect(worker.run)
         worker.finished.connect(thread.quit)
         worker.failed.connect(thread.quit)
-        thread.finished.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
-        pair = (thread, worker)
-        self._threads.append(pair)
-        thread.finished.connect(
-            lambda: self._threads.remove(pair) if pair in self._threads else None
-        )
+        # Tidy up on the GUI thread (a bound method of the window is always called
+        # there). A lambda here ran on the background thread and could deadlock.
+        thread.finished.connect(self._thread_done)
+        self._threads.append((thread, worker))
         thread.start()
+
+    @Slot()
+    def _thread_done(self) -> None:
+        thread = self.sender()
+        for pair in list(self._threads):
+            if pair[0] is thread:
+                self._threads.remove(pair)
+                pair[0].wait(2000)
+                pair[1].deleteLater()
+                pair[0].deleteLater()
 
     def _restart_as_admin(self) -> None:
         if relaunch_as_admin():

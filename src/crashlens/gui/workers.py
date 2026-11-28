@@ -4,11 +4,22 @@ from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Signal, Slot
 
 from crashlens.core.models import ScanReport
 from crashlens.environment import Environment
 from crashlens.repairs.executor import Approval, RepairOutcome
+
+
+def _go_home(worker: QObject) -> None:
+    """Hand the finished worker back to the GUI thread before reporting.
+
+    Then the window can tidy up the worker and its thread on the GUI thread, and no
+    Qt or Python object is ever freed on the dying background thread (which could
+    deadlock the window)."""
+    app = QCoreApplication.instance()
+    if app is not None:
+        worker.moveToThread(app.thread())
 
 
 class ScanWorker(QObject):
@@ -33,8 +44,10 @@ class ScanWorker(QObject):
                 cancelled=self._cancel.is_set,
             )
         except Exception as exc:  # pragma: no cover - scanner already isolates checks
+            _go_home(self)
             self.failed.emit(f"{type(exc).__name__}: {exc}")
             return
+        _go_home(self)
         self.finished.emit(report)
 
 
@@ -53,8 +66,10 @@ class RepairWorker(QObject):
         try:
             outcome: RepairOutcome = self.env.executor.execute(self.repair_id, self.approval)
         except Exception as exc:
+            _go_home(self)
             self.failed.emit(str(exc))
             return
+        _go_home(self)
         self.finished.emit(outcome)
 
 
@@ -77,6 +92,8 @@ class BatchRepairWorker(QObject):
                 self.items, progress=lambda i, t, n: self.progress.emit(i, t, n)
             )
         except Exception as exc:
+            _go_home(self)
             self.failed.emit(str(exc))
             return
+        _go_home(self)
         self.finished.emit(outcomes)

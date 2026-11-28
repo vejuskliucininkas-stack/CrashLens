@@ -312,7 +312,7 @@ def test_pages_settle_and_never_loop(qtbot, env, size):
 def test_page_that_never_settles_cannot_freeze_the_window(qtbot):
     """If something keeps asking the page to re-measure, the page slows down instead
     of re-measuring thousands of times a second (which froze the window)."""
-    from PySide6.QtCore import QElapsedTimer, QEvent
+    from PySide6.QtCore import QElapsedTimer
     from PySide6.QtWidgets import QApplication
 
     from crashlens.gui.main_window import _scroll_page
@@ -326,7 +326,12 @@ def test_page_that_never_settles_cannot_freeze_the_window(qtbot):
     start = area.fit_count
     clock = QElapsedTimer()
     clock.start()
-    while clock.elapsed() < 1000:  # flood: a layout request on every event-loop turn
-        QApplication.postEvent(area.widget(), QEvent(QEvent.Type.LayoutRequest))
+    while clock.elapsed() < 1000:  # flood: ask to re-measure on every event-loop turn
+        area._schedule()
         QApplication.processEvents()
     assert area.fit_count - start < 60
+
+
+def test_background_threads_are_tidied_on_the_gui_thread(qtbot, window):
+    scan(qtbot, window)
+    qtbot.waitUntil(lambda: not window._threads, timeout=5000)
