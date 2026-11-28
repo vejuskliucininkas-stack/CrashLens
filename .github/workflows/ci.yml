@@ -30,6 +30,7 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check src tests scripts
       - run: pytest -v
+        timeout-minutes: 15
       - name: Live read-only scan (Windows)
         if: runner.os == 'Windows'
         run: crashlens scan --days 7

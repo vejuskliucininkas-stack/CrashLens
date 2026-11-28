@@ -48,3 +48,15 @@ def _gui_thread_gc(request):
     request.getfixturevalue("qapp")
     gcguard.install()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _freeze_watchdog():
+    """If a test freezes inside Qt (where normal timeouts can't interrupt it), dump
+    every thread's stack and stop, so the freeze shows exactly where it happened."""
+    import faulthandler
+    import sys
+
+    faulthandler.dump_traceback_later(150, exit=True, file=sys.stderr)
+    yield
+    faulthandler.cancel_dump_traceback_later()
