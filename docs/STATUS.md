@@ -115,4 +115,5 @@ Project
 10. No translations; English only.
 11. Fixed: an occasional window freeze - a page could re-measure itself forever when
     its scrollbar kept appearing and disappearing. Pages now measure with a fixed
-    scrollbar width. Garbage collection also only runs on the GUI thread.
+    scrollbar width, and a page that keeps asking to re-measure is slowed down instead of
+    freezing the window. Garbage collection also only runs on the GUI thread.

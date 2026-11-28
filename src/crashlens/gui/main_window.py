@@ -4,10 +4,21 @@ from __future__ import annotations
 
 import contextlib
 import html
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import (
+    QByteArray,
+    QElapsedTimer,
+    QEvent,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -78,6 +89,9 @@ def _clear(layout) -> None:
             _clear(item.layout())
 
 
+_log = logging.getLogger(__name__)
+
+
 class FitScrollArea(QScrollArea):
     """A scroll area whose page always grows to fit its (word-wrapped) content.
 
@@ -92,6 +106,10 @@ class FitScrollArea(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._pending = False
         self.fit_count = 0  # for tests: how often the page re-measured itself
+        self._last_width = -1
+        self._burst = 0  # re-measures in a row without a pause (loop guard)
+        self._burst_clock = QElapsedTimer()
+        self._burst_clock.start()
 
     def setWidget(self, widget: QWidget) -> None:  # noqa: N802 - Qt API
         super().setWidget(widget)
@@ -107,9 +125,18 @@ class FitScrollArea(QScrollArea):
         self._schedule()
 
     def _schedule(self) -> None:
-        if not self._pending:
-            self._pending = True
-            QTimer.singleShot(0, self._fit)
+        if self._pending:
+            return
+        self._pending = True
+        # Loop guard: normally re-measure straight away, but if the page keeps asking
+        # (more than 30 times without a half-second pause) slow down to 5 times a
+        # second, so a layout that never settles can never freeze the window.
+        if self._burst_clock.restart() > 500:
+            self._burst = 0
+        self._burst += 1
+        if self._burst == 31:
+            _log.warning("page layout is not settling (width %s); slowing re-measure", self.width())
+        QTimer.singleShot(0 if self._burst <= 30 else 200, self._fit)
 
     def _fit(self) -> None:
         self._pending = False
@@ -126,8 +153,13 @@ class FitScrollArea(QScrollArea):
         needed = lay.totalHeightForWidth(width) if lay.hasHeightForWidth() else 0
         needed = max(needed, lay.totalMinimumSize().height())
         self.fit_count += 1
-        if abs(inner.minimumHeight() - needed) > 1:
-            inner.setMinimumHeight(needed)
+        current = inner.minimumHeight()
+        if abs(current - needed) <= 1:
+            return
+        if needed < current and width == self._last_width and self._burst > 30:
+            return  # flip-flopping at the same width: keep the taller size, stop here
+        self._last_width = width
+        inner.setMinimumHeight(needed)
 
 
 def _scroll_page(margins=(40, 32, 40, 32)) -> tuple[QScrollArea, QVBoxLayout]:

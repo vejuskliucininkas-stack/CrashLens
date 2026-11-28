@@ -307,3 +307,26 @@ def test_pages_settle_and_never_loop(qtbot, env, size):
     qtbot.wait(500)  # nothing changes now, so no more re-measuring may happen
     assert area.fit_count - before <= 1, "page keeps re-measuring itself"
     assert w.cards[0].height() > 50  # cards are not squashed
+
+
+def test_page_that_never_settles_cannot_freeze_the_window(qtbot):
+    """If something keeps asking the page to re-measure, the page slows down instead
+    of re-measuring thousands of times a second (which froze the window)."""
+    from PySide6.QtCore import QElapsedTimer, QEvent
+    from PySide6.QtWidgets import QApplication
+
+    from crashlens.gui.main_window import _scroll_page
+
+    area, lay = _scroll_page()
+    qtbot.addWidget(area)
+    lay.addWidget(QLabel("word " * 200, wordWrap=True))
+    area.resize(500, 400)
+    area.show()
+    qtbot.wait(200)
+    start = area.fit_count
+    clock = QElapsedTimer()
+    clock.start()
+    while clock.elapsed() < 1000:  # flood: a layout request on every event-loop turn
+        QApplication.postEvent(area.widget(), QEvent(QEvent.Type.LayoutRequest))
+        QApplication.processEvents()
+    assert area.fit_count - start < 60
