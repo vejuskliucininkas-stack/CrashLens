@@ -289,3 +289,21 @@ def test_garbage_collection_only_on_gui_thread(qtbot):
     assert not gc.isenabled()  # never starts on a background (scan/fix) thread
     assert guard.timer.isActive()
     guard.collect()  # collects on the GUI thread without errors
+
+
+@pytest.mark.parametrize("size", [(820, 580), (900, 640), (1000, 700), (1180, 800), (1400, 900)])
+def test_pages_settle_and_never_loop(qtbot, env, size):
+    """Regression: a page could re-measure itself forever (scrollbar appearing and
+    disappearing), freezing the window. After a scan the layout must go quiet."""
+    w = MainWindow(env, Settings(welcomed=True))
+    qtbot.addWidget(w)
+    w.resize(*size)
+    w.show()
+    with qtbot.waitSignal(w.scan_completed, timeout=10000):
+        w.start_scan()
+    area = w.stack.widget(P_HOME)
+    qtbot.wait(300)
+    before = area.fit_count
+    qtbot.wait(500)  # nothing changes now, so no more re-measuring may happen
+    assert area.fit_count - before <= 1, "page keeps re-measuring itself"
+    assert w.cards[0].height() > 50  # cards are not squashed

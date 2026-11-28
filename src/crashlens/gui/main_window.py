@@ -91,6 +91,7 @@ class FitScrollArea(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._pending = False
+        self.fit_count = 0  # for tests: how often the page re-measured itself
 
     def setWidget(self, widget: QWidget) -> None:  # noqa: N802 - Qt API
         super().setWidget(widget)
@@ -115,11 +116,17 @@ class FitScrollArea(QScrollArea):
         inner = self.widget()
         if inner is None or inner.layout() is None:
             return
-        width = self.viewport().width()
+        # Measure as if the vertical scrollbar were always shown. Using the live viewport
+        # width made the page oscillate forever: taller page -> scrollbar appears ->
+        # narrower page -> text wraps differently -> scrollbar disappears -> ...
+        # which froze the window.
+        bar = max(self.verticalScrollBar().sizeHint().width(), 12)
+        width = max(1, self.width() - 2 * self.frameWidth() - bar)
         lay = inner.layout()
         needed = lay.totalHeightForWidth(width) if lay.hasHeightForWidth() else 0
         needed = max(needed, lay.totalMinimumSize().height())
-        if inner.minimumHeight() != needed:
+        self.fit_count += 1
+        if abs(inner.minimumHeight() - needed) > 1:
             inner.setMinimumHeight(needed)
 
 

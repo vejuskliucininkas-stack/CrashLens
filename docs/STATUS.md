@@ -113,5 +113,6 @@ Project
    commits are delivered as a git bundle until write access is granted.
 9. No app icon, installer (MSI), code signing or auto-update yet.
 10. No translations; English only.
-11. Fixed: an occasional freeze during scans on Windows/Python 3.12 (garbage collection
-    on the background thread); collection now only runs on the GUI thread.
+11. Fixed: an occasional window freeze - a page could re-measure itself forever when
+    its scrollbar kept appearing and disappearing. Pages now measure with a fixed
+    scrollbar width. Garbage collection also only runs on the GUI thread.
