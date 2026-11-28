@@ -54,28 +54,30 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          foreach ($pair in @(@("CrashLens-Dev.exe", "CrashLens Dev"))) {
-            $name, $folder = $pair
-            $dl = Join-Path $env:RUNNER_TEMP "Downloads"
-            New-Item -ItemType Directory -Force $dl | Out-Null
-            Copy-Item "dist\$name" (Join-Path $dl $name) -Force
-            $installed = Join-Path $env:LOCALAPPDATA "Programs\$folder\$name"
-            Start-Process -FilePath (Join-Path $dl $name)
-            $ok = $false
-            for ($i = 0; $i -lt 60; $i++) {
-              Start-Sleep -Seconds 1
-              if ((Test-Path $installed) -and -not (Test-Path (Join-Path $dl $name))) { $ok = $true; break }
-            }
-            Get-Process | Where-Object { $_.Path -like "*CrashLens*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-            if (-not $ok) {
-              Write-Host "installed exists: $(Test-Path $installed); download still there: $(Test-Path (Join-Path $dl $name))"
-              throw "$name did not install itself and remove the downloaded copy"
-            }
-            $build = Get-Content (Join-Path (Split-Path $installed) "build.txt")
-            Write-Host "$name installed to $installed (build $build), downloaded copy removed"
-            $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) "CrashLens Dev.lnk"
-            if (-not (Test-Path $lnk)) { throw "Start menu shortcut missing" }
+          $name = "CrashLens-Dev.exe"
+          $folder = "CrashLens Dev"
+          $dl = Join-Path $env:RUNNER_TEMP "Downloads"
+          New-Item -ItemType Directory -Force $dl | Out-Null
+          $download = Join-Path $dl $name
+          Copy-Item "dist\$name" $download -Force
+          $installed = Join-Path $env:LOCALAPPDATA "Programs\$folder\$name"
+          Start-Process -FilePath $download
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            if ((Test-Path $installed) -and -not (Test-Path $download)) { $ok = $true; break }
           }
+          Get-Process | Where-Object { $_.Path -like "*CrashLens*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $ok) {
+            Write-Host "installed exists: $(Test-Path $installed); download still there: $(Test-Path $download)"
+            Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs") -Recurse -ErrorAction SilentlyContinue | Select-Object FullName | Format-Table -AutoSize | Out-String | Write-Host
+            throw "$name did not install itself and remove the downloaded copy"
+          }
+          $build = Get-Content (Join-Path (Split-Path $installed) "build.txt")
+          Write-Host "$name installed to $installed (build $build), downloaded copy removed"
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) "CrashLens Dev.lnk"
+          if (-not (Test-Path $lnk)) { throw "Start menu shortcut missing" }
+          Write-Host "Start menu shortcut: $lnk"
       - name: Read-only check of this Windows machine
         run: dist\crashlens-cli.exe scan --days 7
       - uses: actions/upload-artifact@v4
