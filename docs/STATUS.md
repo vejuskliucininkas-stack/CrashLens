@@ -91,6 +91,13 @@ Updates and editions
 - [x] Publish workflow refuses older/same builds and checksum mismatches; keeps each
       published version as its own release
 
+Feedback
+- [x] Settings -> Feedback: "Report a problem" and "Leave a review" (stars), optional
+      email, optional redacted technical details; offline outbox, sent next start
+- [x] Sent to the owner's Google Form -> private Google Sheet (HTTPS to docs.google.com only)
+- [x] Dev edition: "See reports from people" opens the sheet; optional in-app list
+      from a private CSV link kept only on the owner's PC
+
 Project
 - [x] ChatGPT review workflow (packets, template, response tracking, optional API)
 - [x] Secret scanner; CI workflow (Windows + Linux) - CI not yet run
@@ -123,6 +130,8 @@ Project
 9. No installer (MSI) or code signing yet. Self-update needs the releases to be
    public; it can't replace an .exe kept in a protected folder such as Program Files
    (it opens the download page instead).
+13. Reports can't be listed inside the Dev app yet: Google doesn't allow this
+    account to publish the sheet as CSV, so the Dev app opens the sheet in the browser.
 12. The very first CrashLens.exe (0.2.0) has no updater: people who have it must
     download the new version once by hand.
 10. No translations; English only.

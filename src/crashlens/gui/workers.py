@@ -164,3 +164,90 @@ class UpdateDownloadWorker(QObject):
             return
         _go_home(self)
         self.finished.emit(path)
+
+
+class FeedbackWorker(QObject):
+    """Sends a review or problem report; keeps it in the outbox if offline."""
+
+    finished = Signal(str)  # "sent" or "queued"
+    failed = Signal(str)
+
+    def __init__(self, fb, outbox) -> None:
+        super().__init__()
+        self.fb = fb
+        self.outbox = outbox
+
+    @Slot()
+    def run(self) -> None:
+        from crashlens import feedback
+
+        try:
+            feedback.send_pending(self.outbox)
+            feedback.send(self.fb)
+            status = "sent"
+        except feedback.FeedbackError:
+            try:
+                feedback.save_to_outbox(self.fb, self.outbox)
+                status = "queued"
+            except OSError as exc:
+                _go_home(self)
+                self.failed.emit(f"The report couldn't be saved ({exc}).")
+                return
+        except Exception as exc:
+            _go_home(self)
+            self.failed.emit(f"Sending failed ({type(exc).__name__}).")
+            return
+        _go_home(self)
+        self.finished.emit(status)
+
+
+class OutboxWorker(QObject):
+    """At start-up: send reports that were saved while the PC was offline."""
+
+    finished = Signal(int)
+    failed = Signal(str)
+
+    def __init__(self, outbox) -> None:
+        super().__init__()
+        self.outbox = outbox
+
+    @Slot()
+    def run(self) -> None:
+        from crashlens import feedback
+
+        try:
+            sent = feedback.send_pending(self.outbox)
+        except Exception as exc:
+            _go_home(self)
+            self.failed.emit(type(exc).__name__)
+            return
+        _go_home(self)
+        self.finished.emit(sent)
+
+
+class ReportsWorker(QObject):
+    """Dev edition: download the reports people sent."""
+
+    finished = Signal(object)  # list[Report]
+    failed = Signal(str)
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self.url = url
+
+    @Slot()
+    def run(self) -> None:
+        from crashlens import feedback
+
+        try:
+            reports = feedback.fetch_reports(self.url)
+        except feedback.FeedbackError as exc:
+            _go_home(self)
+            self.failed.emit(str(exc))
+            return
+        except Exception as exc:
+            _go_home(self)
+            self.failed.emit(f"Couldn't read the reports ({type(exc).__name__}).")
+            return
+        _go_home(self)
+        self.finished.emit(reports)

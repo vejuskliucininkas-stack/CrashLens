@@ -33,10 +33,12 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -50,7 +52,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from crashlens import APP_NAME, __version__, buildinfo, update
+from crashlens import APP_NAME, __version__, buildinfo, feedback, feedback_config, update
 from crashlens.core.models import Finding, ScanReport, Severity
 from crashlens.core.platform import relaunch_as_admin
 from crashlens.core.settings import LOOKBACK_CHOICES, Settings
@@ -59,11 +61,21 @@ from crashlens.fixplan import FixPlan, build_plan
 from crashlens.gui import friendly, icons, logo
 from crashlens.gui import style as theme
 from crashlens.gui.dashboard import ScoreRing, Tile, placeholder_tiles, tiles_from_metrics
-from crashlens.gui.dialogs import ConfirmRepairDialog, FindingDialog, FixAllDialog, button, label
+from crashlens.gui.dialogs import (
+    ConfirmRepairDialog,
+    Expander,
+    FindingDialog,
+    FixAllDialog,
+    button,
+    label,
+)
 from crashlens.gui.toast import Toast
 from crashlens.gui.workers import (
     BatchRepairWorker,
+    FeedbackWorker,
+    OutboxWorker,
     RepairWorker,
+    ReportsWorker,
     ScanWorker,
     UpdateCheckWorker,
     UpdateDownloadWorker,
@@ -72,7 +84,7 @@ from crashlens.repairs.catalog import REPAIRS
 from crashlens.report import render, write_report
 from crashlens.triage import Triage, ago, is_event, score_label, triage
 
-P_WELCOME, P_HOME, P_FIX, P_HELP, P_SETTINGS, P_DETAILS = range(6)
+P_WELCOME, P_HOME, P_FIX, P_HELP, P_SETTINGS, P_DETAILS, P_FEEDBACK, P_REPORTS = range(8)
 NAV_ICONS = ("home", "fix", "help", "settings", "details")
 RELEASES_URL = update.page_url(buildinfo.CHANNEL)
 VERSION_TEXT = buildinfo.version_text(__version__)
@@ -83,6 +95,8 @@ NAV = [
     ("Settings", P_SETTINGS),
     ("Details", P_DETAILS),
 ]
+# Opened from Settings (no menu item of their own); the menu keeps Settings selected.
+SUB_PAGES = {P_FEEDBACK: P_SETTINGS, P_REPORTS: P_SETTINGS}
 ALWAYS_SUGGEST = ("sfc_scan", "open_windows_update", "open_storage_settings")
 
 
@@ -170,6 +184,10 @@ class FitScrollArea(QScrollArea):
         inner.setMinimumHeight(needed)
 
 
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
 def _scroll_page(margins=(40, 32, 40, 32)) -> tuple[QScrollArea, QVBoxLayout]:
     area = FitScrollArea()
     inner = QWidget()
@@ -208,6 +226,8 @@ class MainWindow(QMainWindow):
         self._fix_buttons: list[QPushButton] = []
         self.cards: list[QFrame] = []
         self.update_info: update.UpdateInfo | None = None
+        self.outbox = env.settings_path.parent / "outbox" if env.settings_path else None
+        self.reports: list[feedback.Report] = []
         self._update_busy = False
 
         self.setWindowTitle(APP_NAME + (" - demo" if env.demo else ""))
@@ -236,6 +256,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._build_help())
         self.stack.addWidget(self._build_settings())
         self.stack.addWidget(self._build_details())
+        self.stack.addWidget(self._build_feedback())
+        self.stack.addWidget(self._build_reports())
         rl.addWidget(self.stack, 1)
         root_lay.addWidget(right, 1)
         self.setCentralWidget(root)
@@ -256,6 +278,8 @@ class MainWindow(QMainWindow):
             self.go(P_WELCOME)
         if self.settings.auto_update and update.can_self_update():
             QTimer.singleShot(4000, self._auto_check_updates)
+        if self.outbox and feedback.pending(self.outbox) and feedback.is_configured():
+            QTimer.singleShot(6000, self._send_outbox)
 
     # ================================================================== layout
 
@@ -703,6 +727,311 @@ class MainWindow(QMainWindow):
         lay.addStretch(1)
         return area
 
+    # ------------------------------------------------------------------ feedback
+
+    def _build_feedback(self) -> QWidget:
+        area, lay = _scroll_page()
+        lay.addWidget(self._back_to_settings())
+        lay.addWidget(label("Feedback", "H1"))
+        lay.addWidget(
+            label(
+                "Something not working, or something you like? Tell us - every message is "
+                "read and helps make CrashLens better.",
+                "Muted",
+            )
+        )
+        if not feedback.is_configured():
+            lay.addWidget(
+                self._banner(
+                    "Sending isn't switched on in this version yet. Your message will be kept "
+                    "and sent automatically once it is."
+                )
+            )
+        card, cl = _card("Card", (26, 22, 26, 22))
+        self.fb_kind = self._choice_row(
+            [("Report a problem", "problem"), ("Leave a review", "review")], self._set_fb_kind
+        )
+        cl.addWidget(self.fb_kind[0])
+
+        self.fb_stars_box = QWidget()
+        stars = QHBoxLayout(self.fb_stars_box)
+        stars.setContentsMargins(0, 6, 0, 0)
+        stars.setSpacing(2)
+        stars.addWidget(label("How many stars?", "Muted", wrap=False))
+        self.fb_stars: list[QPushButton] = []
+        for i in range(1, 6):
+            b = button("\u2605", "Star")
+            b.setCheckable(True)
+            b.setToolTip(f"{i} star" + ("s" if i > 1 else ""))
+            b.clicked.connect(lambda _=False, n=i: self._set_fb_rating(n))
+            stars.addWidget(b)
+            self.fb_stars.append(b)
+        stars.addStretch(1)
+        cl.addWidget(self.fb_stars_box)
+
+        self.fb_prompt = label("", "H2")
+        cl.addWidget(self.fb_prompt)
+        self.fb_message = QPlainTextEdit()
+        self.fb_message.setMinimumHeight(140)
+        cl.addWidget(self.fb_message)
+        self.fb_email = QLineEdit()
+        self.fb_email.setPlaceholderText("Your email - only if you'd like an answer (optional)")
+        cl.addWidget(self.fb_email)
+        self.fb_details = QCheckBox(
+            "Add technical details about this PC (your name and computer name are removed)"
+        )
+        self.fb_details.setChecked(True)
+        cl.addWidget(self.fb_details)
+        row = QHBoxLayout()
+        self.fb_send = button("Send", "Primary")
+        self.fb_send.clicked.connect(self.send_feedback)
+        row.addWidget(self.fb_send)
+        self.fb_status = label("", "Muted")
+        row.addWidget(self.fb_status, 1)
+        cl.addLayout(row)
+        lay.addWidget(card)
+        lay.addStretch(1)
+        self._fb_rating = 0
+        self._set_fb_kind("problem")
+        return area
+
+    def _back_to_settings(self) -> QPushButton:
+        back = button("\u2190 Back to Settings", "Link")
+        back.clicked.connect(lambda: self.go(P_SETTINGS))
+        return back
+
+    def open_feedback(self, kind: str = "problem") -> None:
+        self._set_fb_kind(kind)
+        self.go(P_FEEDBACK)
+
+    def open_reports(self) -> None:
+        self.go(P_REPORTS)
+        if self.settings.reports_url and not self.reports:
+            self.load_reports()
+
+    def _set_fb_kind(self, kind: str) -> None:
+        self._fb_kind_value = kind
+        self.fb_kind[2][kind].setChecked(True)
+        review = kind == "review"
+        self.fb_stars_box.setVisible(review)
+        self.fb_details.setVisible(not review)
+        self.fb_prompt.setText("What would you like to say?" if review else "What went wrong?")
+        self.fb_message.setPlaceholderText(
+            "What do you like? What could be better? (optional)"
+            if review
+            else "For example: 'The scan stops at 40%' or 'Fix everything didn't fix my sound'."
+        )
+
+    def _set_fb_rating(self, n: int) -> None:
+        self._fb_rating = n
+        for i, b in enumerate(self.fb_stars, start=1):
+            b.setChecked(i <= n)
+
+    def _feedback_details(self) -> str:
+        from crashlens.report.redact import Redactor
+
+        redactor = Redactor(self.env.system)
+        lines = [feedback._version_line()]
+        if self.report is not None:
+            lines.append(render(self.report, "md", redact=True))
+        return redactor.text("\n\n".join(lines))
+
+    def send_feedback(self) -> None:
+        from crashlens.report.redact import Redactor
+
+        kind = self._fb_kind_value
+        fb = feedback.Feedback(
+            kind=kind,
+            message=Redactor(self.env.system).text(self.fb_message.toPlainText()),
+            rating=self._fb_rating if kind == "review" else 0,
+            email=self.fb_email.text(),
+            details=self._feedback_details()
+            if kind == "problem" and self.fb_details.isChecked()
+            else "",
+        )
+        try:
+            fb = fb.validated()
+        except feedback.FeedbackError as exc:
+            self.fb_status.setText(str(exc))
+            return
+        if self.outbox is None:
+            self.fb_status.setText("This copy can't send reports.")
+            return
+        self.fb_send.setEnabled(False)
+        self.fb_status.setText("Sending...")
+        worker = FeedbackWorker(fb, self.outbox)
+        worker.finished.connect(self._on_feedback_sent)
+        worker.failed.connect(self._on_feedback_failed)
+        self._start(worker)
+
+    @Slot(str)
+    def _on_feedback_sent(self, status: str) -> None:
+        self.fb_send.setEnabled(True)
+        self.fb_message.clear()
+        self._set_fb_rating(0)
+        if status == "sent":
+            self.fb_status.setText("Sent - thank you!")
+            self.notify("<b>Thank you!</b> Your message was sent.")
+        else:
+            self.fb_status.setText(
+                "Saved. It will be sent automatically when CrashLens can reach the internet."
+            )
+            self.notify("Saved - it will be sent automatically later.", "warn")
+
+    @Slot(str)
+    def _on_feedback_failed(self, message: str) -> None:
+        self.fb_send.setEnabled(True)
+        self.fb_status.setText(message)
+
+    def _send_outbox(self) -> None:
+        worker = OutboxWorker(self.outbox)
+        worker.finished.connect(self._on_outbox_sent)
+        worker.failed.connect(self._on_outbox_failed)
+        self._start(worker)
+
+    @Slot(int)
+    def _on_outbox_sent(self, sent: int) -> None:
+        if sent:
+            self.notify(f"{sent} saved message{'s' if sent > 1 else ''} sent - thank you!")
+
+    @Slot(str)
+    def _on_outbox_failed(self, _message: str) -> None:
+        pass  # tried again next start
+
+    # ------------------------------------------------------------------ reports (Dev)
+
+    def _build_reports(self) -> QWidget:
+        area, lay = _scroll_page()
+        lay.addWidget(self._back_to_settings())
+        lay.addWidget(label("Reports from people", "H1"))
+        lay.addWidget(
+            label(
+                "Problem reports and reviews sent from CrashLens. Only the Dev edition shows "
+                "this page.",
+                "Muted",
+            )
+        )
+        row = QHBoxLayout()
+        sheet = button("Open all reports (Google Sheets)", "Primary")
+        sheet.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(feedback_config.SHEET_URL)))
+        sheet.setVisible(bool(feedback_config.SHEET_URL))
+        row.addWidget(sheet)
+        self.reports_refresh = button("Refresh")
+        self.reports_refresh.clicked.connect(self.load_reports)
+        row.addWidget(self.reports_refresh)
+        self.reports_filter = QComboBox()
+        for text, value in (("Everything", ""), ("Problems", "problem"), ("Reviews", "review")):
+            self.reports_filter.addItem(text, value)
+        self.reports_filter.currentIndexChanged.connect(lambda _i: self._render_reports())
+        row.addWidget(self.reports_filter)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.reports_status = label("", "Muted")
+        lay.addWidget(self.reports_status)
+        self.reports_box = QVBoxLayout()
+        self.reports_box.setSpacing(12)
+        lay.addLayout(self.reports_box)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label("Show reports here (optional)", "H2"))
+        cl.addWidget(
+            label(
+                "The private link to your answers sheet (CSV). It is kept only on this PC "
+                "and never put inside the app people download.",
+                "Small",
+            )
+        )
+        link_row = QHBoxLayout()
+        self.reports_url = QLineEdit()
+        self.reports_url.setPlaceholderText("https://docs.google.com/spreadsheets/...output=csv")
+        link_row.addWidget(self.reports_url, 1)
+        save = button("Save")
+        save.clicked.connect(self._save_reports_url)
+        link_row.addWidget(save)
+        cl.addLayout(link_row)
+        lay.addWidget(card)
+        lay.addStretch(1)
+        self.reports_url.setText(self.settings.reports_url)
+        return area
+
+    def _save_reports_url(self) -> None:
+        self.settings.reports_url = self.reports_url.text().strip()
+        self.settings = self.settings.validated()
+        self.settings.save(self.env.settings_path)
+        self.reports_url.setText(self.settings.reports_url)
+        if self.settings.reports_url:
+            self.load_reports()
+        else:
+            self.reports_status.setText("That doesn't look like a Google Sheets link.")
+
+    def load_reports(self) -> None:
+        if not self.settings.reports_url:
+            self.reports_status.setText("Paste the reports link below first.")
+            return
+        self.reports_refresh.setEnabled(False)
+        self.reports_status.setText("Loading reports...")
+        worker = ReportsWorker(self.settings.reports_url)
+        worker.finished.connect(self._on_reports_loaded)
+        worker.failed.connect(self._on_reports_failed)
+        self._start(worker)
+
+    @Slot(object)
+    def _on_reports_loaded(self, reports) -> None:
+        self.reports_refresh.setEnabled(True)
+        self.reports = list(reports)
+        self._render_reports()
+
+    @Slot(str)
+    def _on_reports_failed(self, message: str) -> None:
+        self.reports_refresh.setEnabled(True)
+        self.reports_status.setText(f"Couldn't load the reports: {message}")
+
+    def _render_reports(self) -> None:
+        while self.reports_box.count():
+            item = self.reports_box.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        want = self.reports_filter.currentData()
+        shown = [r for r in self.reports if not want or r.kind.lower() == want]
+        problems = sum(1 for r in self.reports if r.kind.lower() == "problem")
+        reviews = len(self.reports) - problems
+        self.reports_status.setText(
+            f"{_count(len(self.reports), 'message')} ({_count(problems, 'problem')}, "
+            f"{_count(reviews, 'review')})."
+            if self.reports
+            else "No messages yet."
+        )
+        for r in shown[:200]:
+            self.reports_box.addWidget(self._report_card(r))
+
+    def _report_card(self, r: feedback.Report) -> QFrame:
+        problem = r.kind.lower() == "problem"
+        card, cl = _card("Card", (22, 16, 22, 16))
+        col = theme.color("warn") if problem else theme.color("ok")
+        card.setStyleSheet(f"QFrame#Card {{ border-left: 6px solid {col}; }}")
+        top = QHBoxLayout()
+        badge = "PROBLEM" if problem else "REVIEW"
+        if not problem and r.rating.isdigit():
+            badge += "  " + "\u2605" * int(r.rating) + "\u2606" * (5 - int(r.rating))
+        b = label(badge, "Small", wrap=False)
+        b.setStyleSheet(f"color: {col}; font-weight: 700;")
+        top.addWidget(b)
+        top.addStretch(1)
+        top.addWidget(label(r.when, "Small", wrap=False))
+        cl.addLayout(top)
+        cl.addWidget(label(r.message or "(no message)"))
+        meta = " | ".join(x for x in (r.email and f"Reply to: {r.email}", r.version) if x)
+        if meta:
+            small = label(meta, "Small")
+            small.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            cl.addWidget(small)
+        if r.details:
+            text = QPlainTextEdit(r.details)
+            text.setReadOnly(True)
+            text.setMinimumHeight(160)
+            cl.addWidget(Expander("Technical details", text))
+        return card
+
     # ------------------------------------------------------------------ settings
 
     def _choice_row(self, options, on_pick, centered=False) -> tuple[QWidget, QButtonGroup, dict]:
@@ -758,6 +1087,26 @@ class MainWindow(QMainWindow):
             self.lookback.addItem("The last year" if days == 365 else f"The last {days} days", days)
         self.lookback.currentIndexChanged.connect(self._set_lookback)
         cl.addWidget(self.lookback, 0, Qt.AlignmentFlag.AlignLeft)
+        lay.addWidget(card)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label("Feedback", "H2"))
+        cl.addWidget(
+            label("Found a problem, or want to say what you think? We read every message.", "Muted")
+        )
+        fb_row = QHBoxLayout()
+        report = button("Report a problem")
+        report.clicked.connect(lambda: self.open_feedback("problem"))
+        fb_row.addWidget(report)
+        review = button("Leave a review")
+        review.clicked.connect(lambda: self.open_feedback("review"))
+        fb_row.addWidget(review)
+        if buildinfo.IS_DEV:
+            inbox = button("See reports from people", "Primary")
+            inbox.clicked.connect(self.open_reports)
+            fb_row.addWidget(inbox)
+        fb_row.addStretch(1)
+        cl.addLayout(fb_row)
         lay.addWidget(card)
 
         card, cl = _card("Card", (26, 22, 26, 22))
@@ -857,6 +1206,7 @@ class MainWindow(QMainWindow):
     def go(self, page: int) -> None:
         self.stack.setCurrentIndex(page)
         self.sidebar.setVisible(page != P_WELCOME)
+        page = SUB_PAGES.get(page, page)
         for row, (_, p) in enumerate(NAV):
             if p == page and self.nav.currentRow() != row:
                 self.nav.blockSignals(True)
@@ -907,7 +1257,8 @@ class MainWindow(QMainWindow):
 
     def _apply_details_visibility(self) -> None:
         show = self.settings.show_details
-        self.nav.item(len(NAV) - 1).setHidden(not show)
+        rows = {page: row for row, (_, page) in enumerate(NAV)}
+        self.nav.item(rows[P_DETAILS]).setHidden(not show)
         self.fmt_row.setVisible(show)
         if not show and self.stack.currentIndex() == P_DETAILS:
             self.go(P_SETTINGS)

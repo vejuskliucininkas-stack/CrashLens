@@ -129,6 +129,13 @@ QComboBox QAbstractItemView { background: $card; color: $text; border: 1px solid
     selection-background-color: $accent_soft; selection-color: $text; }
 QListWidget, QTableWidget, QTextBrowser, QPlainTextEdit { background: $card; color: $text;
     border: 1px solid $border; border-radius: 10px; }
+QLineEdit { background: $card; color: $text; border: 1px solid $border; border-radius: 10px;
+    padding: 9px 12px; }
+QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid $accent; }
+QPlainTextEdit { padding: 8px; }
+QPushButton#Star { font-size: 26px; padding: 2px 6px; border: none; background: transparent;
+    color: $border; }
+QPushButton#Star:checked { color: #f59e0b; }
 QListWidget::item { padding: 2px 4px; }
 QListWidget::item:selected { background: $accent_soft; color: $text; }
 QTableWidget { gridline-color: $border; }

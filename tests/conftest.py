@@ -60,3 +60,15 @@ def _freeze_watchdog():
     faulthandler.dump_traceback_later(150, repeat=True, exit=False, file=sys.stderr)
     yield
     faulthandler.cancel_dump_traceback_later()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_reports(monkeypatch):
+    """Tests must never send a real report to the owner's Google Form."""
+    from crashlens import feedback
+
+    def offline(*_args, **_kwargs):
+        raise feedback.FeedbackError("Couldn't reach the internet.")
+
+    monkeypatch.setattr(feedback, "post_form", offline)
+    monkeypatch.setattr(feedback, "fetch_csv", offline)

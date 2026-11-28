@@ -72,6 +72,19 @@ CrashLens updates itself: when a new version is published it shows
 "A new version is ready - Update now", downloads it from GitHub, checks it is
 genuine (SHA-256) and restarts. Nothing is installed without that click.
 
+## Reviews and problem reports
+
+In **Settings -> Feedback**, anyone can press **Report a problem** or **Leave a
+review** (1-5 stars). Problem reports can include the PC's technical details, with
+the person's name and computer name removed. Nothing is sent until they press Send;
+if the PC is offline the message waits and is sent automatically next time.
+
+Messages go to the owner's Google Form ("CrashLens feedback") and land in the
+private Google Sheet "CrashLens feedback (Atsakymai)". The **Dev** edition has a
+**See reports from people** button in Settings that opens them. The form's
+address is in `src/crashlens/feedback_config.py` (a form address is meant to be
+public: it only lets people fill the form in). Tests never send real reports.
+
 ## Two editions: Dev and public
 
 | | **CrashLens Dev** (for testing) | **CrashLens** (for everyone) |

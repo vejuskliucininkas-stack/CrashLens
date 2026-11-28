@@ -62,6 +62,33 @@ def _list(p: QPainter, s: float) -> None:
         p.drawLine(QPointF(s * 0.36, s * y), QPointF(s * 0.8, s * y))
 
 
+def _star(p: QPainter, s: float) -> None:
+    import math
+
+    path = QPainterPath()
+    for i in range(10):
+        r = s * (0.36 if i % 2 == 0 else 0.15)
+        a = -math.pi / 2 + i * math.pi / 5
+        pt = QPointF(s / 2 + math.cos(a) * r, s * 0.53 + math.sin(a) * r)
+        if i == 0:
+            path.moveTo(pt)
+        else:
+            path.lineTo(pt)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _inbox(p: QPainter, s: float) -> None:
+    path = QPainterPath(QPointF(s * 0.15, s * 0.55))
+    path.lineTo(s * 0.36, s * 0.55)
+    path.lineTo(s * 0.42, s * 0.66)
+    path.lineTo(s * 0.58, s * 0.66)
+    path.lineTo(s * 0.64, s * 0.55)
+    path.lineTo(s * 0.85, s * 0.55)
+    p.drawPath(path)
+    p.drawRoundedRect(QRectF(s * 0.15, s * 0.22, s * 0.7, s * 0.58), 3, 3)
+
+
 def _check(p: QPainter, s: float) -> None:
     path = QPainterPath(QPointF(s * 0.22, s * 0.52))
     path.lineTo(s * 0.42, s * 0.72)
@@ -82,6 +109,8 @@ DRAW = {
     "help": _help,
     "settings": _gear,
     "details": _list,
+    "feedback": _star,
+    "reports": _inbox,
     "check": _check,
     "chevron": _chevron,
 }

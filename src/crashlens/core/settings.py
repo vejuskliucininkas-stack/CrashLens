@@ -21,6 +21,12 @@ def _clean_resolved(value: object) -> dict[str, str]:
     return dict(sorted(items, key=lambda kv: kv[1])[-MAX_RESOLVED:])
 
 
+def _clean_reports_url(value: object) -> str:
+    if isinstance(value, str) and value.startswith("https://docs.google.com/") and len(value) < 500:
+        return value.strip()
+    return ""
+
+
 @dataclass
 class Settings:
     theme: str = "system"  # "system" follows Windows' light/dark setting
@@ -32,6 +38,7 @@ class Settings:
     resolved: dict[str, str] = field(default_factory=dict)
     geometry: str = ""  # window size and position (Qt saveGeometry, base64)
     auto_update: bool = True  # look for a new version when CrashLens starts
+    reports_url: str = ""  # Dev edition: link to the answers sheet as CSV (owner only)
 
     def validated(self) -> Settings:
         return Settings(
@@ -43,6 +50,7 @@ class Settings:
             lookback_days=(self.lookback_days if self.lookback_days in LOOKBACK_CHOICES else 30),
             show_details=bool(self.show_details),
             auto_update=bool(self.auto_update),
+            reports_url=_clean_reports_url(self.reports_url),
         )
 
     @classmethod

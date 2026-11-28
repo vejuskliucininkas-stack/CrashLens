@@ -430,3 +430,51 @@ def test_update_without_exe_opens_download_page(window, monkeypatch):
     window.update_info = _update_info()
     window.install_update()  # running from source: no .exe to replace
     assert opened and shown
+
+
+# ---------------------------------------------------------------- feedback
+
+
+def test_feedback_is_reached_from_settings_and_validated(qtbot, window):
+    from crashlens.gui.main_window import P_FEEDBACK, P_SETTINGS
+
+    window.go(P_SETTINGS)
+    window.open_feedback("review")
+    assert window.stack.currentIndex() == P_FEEDBACK
+    assert window.nav.currentItem().text() == "Settings"  # Settings stays highlighted
+    assert window.fb_stars_box.isVisibleTo(window)
+    window.send_feedback()  # no stars chosen
+    assert "stars" in window.fb_status.text()
+
+
+def test_feedback_without_internet_is_saved_for_later(qtbot, window, tmp_path):
+    window.open_feedback("problem")
+    window.fb_message.setPlainText("The scan stops at 40%")
+    window.send_feedback()
+    qtbot.waitUntil(lambda: window.fb_send.isEnabled(), timeout=5000)
+    assert "sent automatically" in window.fb_status.text()  # not configured -> outbox
+    saved = list(window.outbox.glob("*.json"))
+    assert len(saved) == 1 and "40%" in saved[0].read_text()
+
+
+def test_feedback_details_remove_names(window, monkeypatch):
+    monkeypatch.setattr(window.env.system, "user_name", "paulius", raising=False)
+    monkeypatch.setattr(window.env.system, "computer_name", "PAULIUS-PC", raising=False)
+    window.open_feedback("problem")
+    text = window._feedback_details()
+    assert "CrashLens" in text
+
+
+def test_reports_page_lists_messages(qtbot, window, monkeypatch):
+    from crashlens import feedback
+
+    window.reports = feedback.parse_reports(
+        "Timestamp,Type,Rating,Message\n1,Problem,,Broken sound\n2,Review,4,Nice\n"
+    )
+    window._render_reports()
+    assert "2 messages (1 problem, 1 review)" in window.reports_status.text()
+    assert window.reports_box.count() == 2
+    window.reports_filter.setCurrentIndex(1)  # problems only
+    assert window.reports_box.count() == 1
+    window.load_reports()  # no link saved yet
+    assert "link" in window.reports_status.text()
