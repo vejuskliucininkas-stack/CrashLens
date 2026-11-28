@@ -35,3 +35,16 @@ def fake():
 @pytest.fixture
 def ctx(fake):
     return CheckContext(runner=fake, is_windows=True, now=NOW)
+
+
+@pytest.fixture(autouse=True)
+def _gui_thread_gc(request):
+    """Like the app: never let Python free Qt objects on a background thread."""
+    if "qtbot" not in request.fixturenames:
+        yield
+        return
+    from crashlens.gui import gcguard
+
+    request.getfixturevalue("qapp")
+    gcguard.install()
+    yield

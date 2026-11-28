@@ -278,3 +278,14 @@ def test_polish_placeholders_icons_toast_and_window_memory(qtbot, env):
     qtbot.addWidget(w2)
     # the test screen is small, so check the saved geometry is valid rather than its size
     assert w2.restoreGeometry(QByteArray.fromBase64(saved.geometry.encode()))
+
+
+def test_garbage_collection_only_on_gui_thread(qtbot):
+    import gc
+
+    from crashlens.gui import gcguard
+
+    guard = gcguard.install()
+    assert not gc.isenabled()  # never starts on a background (scan/fix) thread
+    assert guard.timer.isActive()
+    guard.collect()  # collects on the GUI thread without errors

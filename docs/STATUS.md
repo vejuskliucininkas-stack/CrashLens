@@ -4,7 +4,7 @@ Version 0.2.0. Updated as work lands.
 
 ## How it has been tested
 
-- 157 automated tests (unit, CLI, headless GUI) pass on Linux with recorded /
+- 157 automated tests (each limited to 2 minutes, so a freeze fails instead of hanging) (unit, CLI, headless GUI) pass on Linux with recorded /
   fictional Windows data (`FakeRunner`, demo mode).
 - The .exe is built, self-tested and run against a real Windows machine (GitHub's
   Windows Server 2025 runner) on every change. Testing on the owner's own PC has started.
@@ -113,3 +113,5 @@ Project
    commits are delivered as a git bundle until write access is granted.
 9. No app icon, installer (MSI), code signing or auto-update yet.
 10. No translations; English only.
+11. Fixed: an occasional freeze during scans on Windows/Python 3.12 (garbage collection
+    on the background thread); collection now only runs on the GUI thread.

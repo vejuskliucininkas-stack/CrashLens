@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from crashlens import APP_NAME
 from crashlens.core.settings import Settings
 from crashlens.environment import build_environment
-from crashlens.gui import logo
+from crashlens.gui import gcguard, logo
 from crashlens.gui import style as theme
 from crashlens.gui.main_window import MainWindow
 
@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.selftest:
         return _selftest()
     app = QApplication.instance() or QApplication([sys.argv[0]])
+    gcguard.install()  # collect garbage only on the GUI thread
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(logo.icon())
     try:
@@ -69,6 +70,7 @@ def _selftest() -> int:
     from PySide6.QtCore import QTimer
 
     app = QApplication.instance() or QApplication([sys.argv[0]])
+    gcguard.install()  # collect garbage only on the GUI thread
     tmp = Path(tempfile.mkdtemp(prefix="crashlens-selftest-"))
     env = build_environment(
         demo=True, audit_path=tmp / "audit.log", settings_path=tmp / "settings.json"
