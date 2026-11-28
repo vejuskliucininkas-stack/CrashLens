@@ -11,8 +11,9 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
-gui = ["PySide6-Essentials>=6.6"]
-dev = ["pytest>=8", "pytest-qt>=4.4", "pytest-timeout>=2.2", "ruff>=0.5", "PySide6-Essentials>=6.6"]
+# PySide6 6.12.0 breaks Python 3.10/3.11 (it frees None on every call and crashes).
+gui = ["PySide6-Essentials>=6.6,<6.12; python_version < '3.12'", "PySide6-Essentials>=6.6; python_version >= '3.12'"]
+dev = ["pytest>=8", "pytest-qt>=4.4", "pytest-timeout>=2.2", "ruff>=0.5", "PySide6-Essentials>=6.6,<6.12; python_version < '3.12'", "PySide6-Essentials>=6.6; python_version >= '3.12'"]
 build = ["pyinstaller>=6"]
 
 [project.scripts]
