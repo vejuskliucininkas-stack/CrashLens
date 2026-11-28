@@ -87,7 +87,11 @@ Updates and editions
       CrashLens (public, changes only when the owner runs "Publish to everyone")
 - [x] Self-update in the app: checks GitHub at start (can be turned off) or on request,
       downloads, verifies size + SHA-256, asks first, swaps the .exe with a backup, restarts
-- [x] Dev edition has its own settings folder, DEV icon tag and sidebar badge
+- [x] Dev edition has its own settings folder, orange look, DEV strip and icon, a
+      Developer page (build notes, update now, publish, reports, tools), and installs
+      new builds by itself (never during a check or fix)
+- [x] Installs itself in one place (Start menu + Desktop shortcuts) and removes the
+      downloaded file; older copies hand over to the newer installed one
 - [x] Publish workflow refuses older/same builds and checksum mismatches; keeps each
       published version as its own release
 

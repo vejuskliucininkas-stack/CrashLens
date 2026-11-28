@@ -478,3 +478,60 @@ def test_reports_page_lists_messages(qtbot, window, monkeypatch):
     assert window.reports_box.count() == 1
     window.load_reports()  # no link saved yet
     assert "link" in window.reports_status.text()
+
+
+# ---------------------------------------------------------------- Dev edition
+
+
+def test_developer_page_only_in_dev(window):
+    from crashlens.gui.main_window import NAV, P_DEV
+
+    row = [p for _, p in NAV].index(P_DEV)
+    assert window.nav.item(row).isHidden()
+
+
+def test_dev_edition_installs_updates_by_itself(qtbot, window, monkeypatch):
+    from crashlens import buildinfo, update
+
+    monkeypatch.setattr(buildinfo, "IS_DEV", True)
+    monkeypatch.setattr(update, "can_self_update", lambda: True)
+    asked, installs = [], []
+    monkeypatch.setattr(window, "_confirm_update", lambda info: asked.append(info) or True)
+    monkeypatch.setattr(window, "install_update", lambda ask=True: installs.append(ask))
+    window._update_manual = False
+    window._on_update_checked(_update_info())
+    assert installs == [False] and asked == []
+
+
+def test_dev_auto_update_waits_for_running_work(window, monkeypatch):
+    from crashlens import update
+
+    window.update_info = _update_info()
+    window._repair_running = True
+    started = []
+    monkeypatch.setattr(update, "current_exe", lambda: started.append(1))
+    window.install_update(ask=False)
+    assert started == []  # nothing happens during a fix; the timer tries again later
+    window._repair_running = False
+
+
+def test_public_edition_still_asks_before_updating(qtbot, window, monkeypatch):
+    from crashlens import buildinfo, update
+
+    monkeypatch.setattr(buildinfo, "IS_DEV", False)
+    monkeypatch.setattr(update, "can_self_update", lambda: True)
+    installs = []
+    monkeypatch.setattr(window, "install_update", lambda ask=True: installs.append(ask))
+    window._update_manual = False
+    window._on_update_checked(_update_info())
+    assert installs == []  # waits for the person to press Update now
+    assert window.update_banner.isVisibleTo(window)
+
+
+def test_dev_uses_orange_everywhere(monkeypatch):
+    from crashlens import buildinfo
+    from crashlens.gui import style
+
+    blue = style.colors()["accent"]
+    monkeypatch.setattr(buildinfo, "IS_DEV", True)
+    assert style.colors()["accent"] != blue

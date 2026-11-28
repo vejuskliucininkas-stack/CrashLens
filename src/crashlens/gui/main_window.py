@@ -84,16 +84,18 @@ from crashlens.repairs.catalog import REPAIRS
 from crashlens.report import render, write_report
 from crashlens.triage import Triage, ago, is_event, score_label, triage
 
-P_WELCOME, P_HOME, P_FIX, P_HELP, P_SETTINGS, P_DETAILS, P_FEEDBACK, P_REPORTS = range(8)
-NAV_ICONS = ("home", "fix", "help", "settings", "details")
+P_WELCOME, P_HOME, P_FIX, P_HELP, P_SETTINGS, P_DETAILS, P_FEEDBACK, P_REPORTS, P_DEV = range(9)
+NAV_ICONS = ("home", "fix", "help", "settings", "details", "reports")
 RELEASES_URL = update.page_url(buildinfo.CHANNEL)
 VERSION_TEXT = buildinfo.version_text(__version__)
+PUBLISH_URL = f"https://github.com/{buildinfo.REPO}/actions/workflows/publish.yml"
 NAV = [
     ("Home", P_HOME),
     ("Fix tools", P_FIX),
     ("Get help", P_HELP),
     ("Settings", P_SETTINGS),
     ("Details", P_DETAILS),
+    ("Developer", P_DEV),  # Dev edition only
 ]
 # Opened from Settings (no menu item of their own); the menu keeps Settings selected.
 SUB_PAGES = {P_FEEDBACK: P_SETTINGS, P_REPORTS: P_SETTINGS}
@@ -247,6 +249,8 @@ class MainWindow(QMainWindow):
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(0)
+        if buildinfo.IS_DEV:
+            rl.addWidget(self._build_dev_strip())
         self.busy = self._build_busy_banner()
         rl.addWidget(self.busy)
         self.stack = QStackedWidget()
@@ -258,6 +262,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._build_details())
         self.stack.addWidget(self._build_feedback())
         self.stack.addWidget(self._build_reports())
+        self.stack.addWidget(self._build_developer())
         rl.addWidget(self.stack, 1)
         root_lay.addWidget(right, 1)
         self.setCentralWidget(root)
@@ -278,6 +283,11 @@ class MainWindow(QMainWindow):
             self.go(P_WELCOME)
         if self.settings.auto_update and update.can_self_update():
             QTimer.singleShot(4000, self._auto_check_updates)
+            # Keep looking while CrashLens stays open: the Dev edition every 15 minutes
+            # (it installs new builds by itself), the public one every 6 hours.
+            self._update_timer = QTimer(self)
+            self._update_timer.timeout.connect(self._auto_check_updates)
+            self._update_timer.start((15 if buildinfo.IS_DEV else 360) * 60 * 1000)
         if self.outbox and feedback.pending(self.outbox) and feedback.is_configured():
             QTimer.singleShot(6000, self._send_outbox)
 
@@ -477,7 +487,7 @@ class MainWindow(QMainWindow):
         self.update_banner = self._banner("")
         self.update_text = self.update_banner.layout().itemAt(0).widget()
         self.update_button = button("Update now")
-        self.update_button.clicked.connect(self.install_update)
+        self.update_button.clicked.connect(lambda: self.install_update())
         self.update_banner.layout().addWidget(self.update_button)
         self.update_later = button("Later")
         self.update_later.clicked.connect(lambda: self.update_banner.setVisible(False))
@@ -1032,6 +1042,115 @@ class MainWindow(QMainWindow):
             cl.addWidget(Expander("Technical details", text))
         return card
 
+    # ------------------------------------------------------------------ developer (Dev)
+
+    def _build_dev_strip(self) -> QWidget:
+        strip = QLabel(
+            f"DEV TEST VERSION  \u00b7  build {buildinfo.BUILD or '-'}  \u00b7  "
+            "updates itself  \u00b7  people get changes only after you publish them"
+        )
+        strip.setObjectName("DevStrip")
+        strip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        strip.setStyleSheet(
+            "QLabel#DevStrip { background: #f59e0b; color: #1f2937; font-weight: 700;"
+            " padding: 5px 12px; letter-spacing: 1px; }"
+        )
+        return strip
+
+    def _build_developer(self) -> QWidget:
+        area, lay = _scroll_page()
+        lay.addWidget(label("Developer", "H1"))
+        lay.addWidget(
+            label(
+                "Only the Dev edition has this page. Test new changes here first; when "
+                "they work, publish them to everyone.",
+                "Muted",
+            )
+        )
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label(f"This build: {html.escape(VERSION_TEXT)}", "H2"))
+        notes = buildinfo.NOTES.strip() or "No description."
+        cl.addWidget(label(f"<b>What changed:</b> {html.escape(notes)}"))
+        if buildinfo.COMMIT:
+            commit = label(f"Code version {html.escape(buildinfo.COMMIT[:7])}", "Small")
+            commit.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            cl.addWidget(commit)
+        lay.addWidget(card)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label("Updates", "H2"))
+        cl.addWidget(
+            label(
+                "This copy installs every new build by itself (it checks every 15 minutes "
+                "while open, and when it starts). Turn off <i>Look for new versions</i> in "
+                "Settings to stop that.",
+                "Muted",
+            )
+        )
+        row = QHBoxLayout()
+        now = button("Update now", "Primary")
+        now.clicked.connect(lambda: self.check_for_updates(manual=True))
+        row.addWidget(now)
+        publish = button("Publish this version to everyone")
+        publish.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PUBLISH_URL)))
+        row.addWidget(publish)
+        row.addStretch(1)
+        cl.addLayout(row)
+        cl.addWidget(
+            label(
+                "<b>Publish</b> opens GitHub: press <b>Run workflow</b> there. Everyone's "
+                "CrashLens then offers the update.",
+                "Small",
+            )
+        )
+        lay.addWidget(card)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label("Reports from people", "H2"))
+        row = QHBoxLayout()
+        inbox = button("See reports from people", "Primary")
+        inbox.clicked.connect(self.open_reports)
+        row.addWidget(inbox)
+        test = button("Send a test report")
+        test.clicked.connect(lambda: self.open_feedback("problem"))
+        row.addWidget(test)
+        row.addStretch(1)
+        cl.addLayout(row)
+        lay.addWidget(card)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label("Tools", "H2"))
+        row = QHBoxLayout()
+        data = button("Open the data folder")
+        data.clicked.connect(self._open_data_folder)
+        row.addWidget(data)
+        expert = button("Expert details on/off")
+        expert.clicked.connect(
+            lambda: self.details_box.setChecked(not self.details_box.isChecked())
+        )
+        row.addWidget(expert)
+        rescan = button("Check this PC again")
+        rescan.clicked.connect(self.start_scan)
+        row.addWidget(rescan)
+        row.addStretch(1)
+        cl.addLayout(row)
+        where = update.current_exe()
+        cl.addWidget(
+            label("Running from: " + html.escape(str(where) if where else "source code"), "Small")
+        )
+        lay.addWidget(card)
+        lay.addStretch(1)
+        return area
+
+    def _toggle_expert(self) -> None:
+        self.details_box.setChecked(not self.details_box.isChecked())
+
+    def _open_data_folder(self) -> None:
+        folder = self.env.settings_path.parent if self.env.settings_path else None
+        if folder:
+            folder.mkdir(parents=True, exist_ok=True)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
     # ------------------------------------------------------------------ settings
 
     def _choice_row(self, options, on_pick, centered=False) -> tuple[QWidget, QButtonGroup, dict]:
@@ -1259,6 +1378,7 @@ class MainWindow(QMainWindow):
         show = self.settings.show_details
         rows = {page: row for row, (_, page) in enumerate(NAV)}
         self.nav.item(rows[P_DETAILS]).setHidden(not show)
+        self.nav.item(rows[P_DEV]).setHidden(not buildinfo.IS_DEV)
         self.fmt_row.setVisible(show)
         if not show and self.stack.currentIndex() == P_DETAILS:
             self.go(P_SETTINGS)
@@ -1812,6 +1932,9 @@ class MainWindow(QMainWindow):
         self.update_button.setEnabled(True)
         self.update_later.setVisible(True)
         self.update_banner.setVisible(True)
+        if self.auto_installs_updates() and update.can_self_update():
+            self.install_update(ask=False)  # Dev edition: always take the newest build
+            return
         if self._update_manual:
             self.go(P_HOME)
 
@@ -1838,11 +1961,26 @@ class MainWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is yes
 
-    def install_update(self) -> None:
-        """Download, check and install the new version - only after the person agrees."""
+    def auto_installs_updates(self) -> bool:
+        """The Dev edition (the owner's test copy) installs every new build by itself."""
+        return buildinfo.IS_DEV and self.settings.auto_update
+
+    def _work_running(self) -> bool:
+        return bool(getattr(self, "_repair_running", False)) or self.scan_worker_running()
+
+    def scan_worker_running(self) -> bool:
+        return self._scan_worker is not None
+
+    def install_update(self, ask: bool = True) -> None:
+        """Download, check and install the new version.
+
+        The public edition always asks first. The Dev edition installs by itself, but
+        never in the middle of a check or a fix (it tries again later)."""
         info = self.update_info
         if info is None or self._update_busy:
             return
+        if not ask and self._work_running():
+            return  # retried by the update timer
         target = update.current_exe()
         if target is None or not update.folder_is_writable(target.parent):
             QMessageBox.information(
@@ -1853,7 +1991,7 @@ class MainWindow(QMainWindow):
             )
             QDesktopServices.openUrl(QUrl(RELEASES_URL))
             return
-        if not self._confirm_update(info):
+        if ask and not self._confirm_update(info):
             return
         self._update_busy = True
         self._update_target = target

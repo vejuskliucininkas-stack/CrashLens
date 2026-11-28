@@ -39,6 +39,7 @@ class Settings:
     geometry: str = ""  # window size and position (Qt saveGeometry, base64)
     auto_update: bool = True  # look for a new version when CrashLens starts
     reports_url: str = ""  # Dev edition: link to the answers sheet as CSV (owner only)
+    install_declined: bool = False  # said "Just run it" to installing
 
     def validated(self) -> Settings:
         return Settings(
@@ -51,6 +52,7 @@ class Settings:
             show_details=bool(self.show_details),
             auto_update=bool(self.auto_update),
             reports_url=_clean_reports_url(self.reports_url),
+            install_declined=bool(self.install_declined),
         )
 
     @classmethod

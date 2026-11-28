@@ -92,8 +92,15 @@ public: it only lets people fill the form in). Tests never send real reports.
 | File | `CrashLens-Dev.exe` | `CrashLens.exe` |
 | Download | [dev release](https://github.com/vejuskliucininkas-stack/CrashLens/releases/tag/dev) | [latest release](https://github.com/vejuskliucininkas-stack/CrashLens/releases/latest) |
 | Gets a new version | every time the code changes | only when the owner publishes it |
-| Looks like | amber **DEV** tag on the icon and in the menu | the normal app |
+| Looks like | orange buttons, orange **DEV** strip on top, DEV icon, extra **Developer** page | the normal blue app |
+| Updates | installs every new build by itself (checks at start and every 15 min) | asks "Update now?" first |
 | Settings folder | `%LOCALAPPDATA%\CrashLens Dev` | `%LOCALAPPDATA%\CrashLens` |
+
+Installing: the first time either edition is opened it puts itself in
+`%LOCALAPPDATA%\Programs\CrashLens` (or `CrashLens Dev`), adds Start menu and
+Desktop shortcuts, and removes the downloaded file, so there is only ever one copy.
+Opening an older downloaded copy just starts the installed (newer) one and removes
+the old file. The public edition asks before installing; the Dev edition doesn't.
 
 How a change reaches people:
 

@@ -178,8 +178,34 @@ def mode() -> str:
     return _state["mode"]
 
 
+# The Dev (test) edition uses orange instead of blue everywhere, so it can never be
+# mistaken for the real app.
+DEV_ACCENT = {
+    "light": {
+        "accent": "#c2410c",
+        "accent_hover": "#9a3412",
+        "accent_soft": "#ffedd5",
+        "accent_text": "#ffffff",
+    },
+    "dark": {
+        "accent": "#fb923c",
+        "accent_hover": "#fdba74",
+        "accent_soft": "#3b2414",
+        "accent_text": "#0b0d10",
+    },
+}
+
+
+def palette_for(mode_name: str) -> dict[str, str]:
+    from crashlens.buildinfo import IS_DEV
+
+    mode = "dark" if mode_name == "dark" else "light"
+    base = DARK if mode == "dark" else LIGHT
+    return {**base, **DEV_ACCENT[mode]} if IS_DEV else base
+
+
 def colors() -> dict[str, str]:
-    return DARK if _state["mode"] == "dark" else LIGHT
+    return palette_for(_state["mode"])
 
 
 def color(name: str) -> str:
@@ -212,7 +238,7 @@ def _icon_file(name: str, color: str, mode_name: str, size: int, width: float) -
 
 
 def build_qss(mode_name: str, pt: int, check: str = "", chevron: str = "") -> str:
-    c = DARK if mode_name == "dark" else LIGHT
+    c = palette_for(mode_name)
     return _QSS.substitute(
         c,
         check=check,

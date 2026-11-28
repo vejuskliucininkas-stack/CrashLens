@@ -11,10 +11,16 @@ import contextlib
 CHANNEL = "source"  # "stable" (CrashLens), "dev" (CrashLens Dev) or "source"
 BUILD = 0  # build number - higher is newer; compared when looking for updates
 COMMIT = ""
+NOTES = ""  # what changed in this build (the change description)
 
 # Written by packaging/build.py for each .exe; missing when running from source.
 with contextlib.suppress(ImportError):
-    from crashlens._build import BUILD, CHANNEL, COMMIT  # noqa: F401  # type: ignore
+    from crashlens._build import (  # noqa: F401  # type: ignore
+        BUILD,
+        CHANNEL,
+        COMMIT,
+        NOTES,  # noqa: F401  # type: ignore
+    )
 
 IS_DEV = CHANNEL == "dev"
 APP_NAME = "CrashLens Dev" if IS_DEV else "CrashLens"
