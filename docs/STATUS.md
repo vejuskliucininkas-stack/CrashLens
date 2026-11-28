@@ -1,6 +1,6 @@
 # CrashLens status
 
-Version 0.2.0. Updated as work lands.
+Version 0.3.0. Updated as work lands.
 
 ## How it has been tested
 
@@ -82,6 +82,15 @@ App
 - [x] Demo mode with a realistic fictional PC
 - [x] Standalone .exe build script (PyInstaller) - not yet test-built on Windows
 
+Updates and editions
+- [x] Two editions from the same code: CrashLens Dev (test, gets every change) and
+      CrashLens (public, changes only when the owner runs "Publish to everyone")
+- [x] Self-update in the app: checks GitHub at start (can be turned off) or on request,
+      downloads, verifies size + SHA-256, asks first, swaps the .exe with a backup, restarts
+- [x] Dev edition has its own settings folder, DEV icon tag and sidebar badge
+- [x] Publish workflow refuses older/same builds and checksum mismatches; keeps each
+      published version as its own release
+
 Project
 - [x] ChatGPT review workflow (packets, template, response tracking, optional API)
 - [x] Secret scanner; CI workflow (Windows + Linux) - CI not yet run
@@ -111,7 +120,11 @@ Project
    addresses are not redacted.
 8. **GitHub push not possible from the development session** (read-only access);
    commits are delivered as a git bundle until write access is granted.
-9. No app icon, installer (MSI), code signing or auto-update yet.
+9. No installer (MSI) or code signing yet. Self-update needs the releases to be
+   public; it can't replace an .exe kept in a protected folder such as Program Files
+   (it opens the download page instead).
+12. The very first CrashLens.exe (0.2.0) has no updater: people who have it must
+    download the new version once by hand.
 10. No translations; English only.
 11. Fixed: an occasional window freeze - a page could re-measure itself forever when
     its scrollbar kept appearing and disappearing. Pages now measure with a fixed

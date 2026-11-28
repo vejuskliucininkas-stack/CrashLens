@@ -97,3 +97,70 @@ class BatchRepairWorker(QObject):
             return
         _go_home(self)
         self.finished.emit(outcomes)
+
+
+class UpdateCheckWorker(QObject):
+    """Asks GitHub whether a newer version of this edition is out."""
+
+    finished = Signal(object)  # UpdateInfo or None (up to date)
+    failed = Signal(str)
+
+    def __init__(self, channel: str, build: int) -> None:
+        super().__init__()
+        self.channel = channel
+        self.build = build
+
+    @Slot()
+    def run(self) -> None:
+        from crashlens import update
+
+        try:
+            info = update.check(self.channel, self.build)
+        except update.UpdateError as exc:
+            _go_home(self)
+            self.failed.emit(str(exc))
+            return
+        except Exception as exc:  # never let an update check crash the app
+            _go_home(self)
+            self.failed.emit(f"The update check failed ({type(exc).__name__}).")
+            return
+        _go_home(self)
+        self.finished.emit(info)
+
+
+class UpdateDownloadWorker(QObject):
+    """Downloads and verifies a new .exe next to the running one."""
+
+    progress = Signal(int, int, str)
+    finished = Signal(object)  # Path of the verified new .exe
+    failed = Signal(str)
+
+    def __init__(self, info, dest_dir) -> None:
+        super().__init__()
+        self.info = info
+        self.dest_dir = dest_dir
+
+    @Slot()
+    def run(self) -> None:
+        from crashlens import update
+
+        last = [-1]
+
+        def report(done: int, total: int) -> None:
+            pct = int(done * 100 / total) if total else 0
+            if pct != last[0]:
+                last[0] = pct
+                self.progress.emit(pct, 100, "")
+
+        try:
+            path = update.download(self.info, self.dest_dir, report)
+        except update.UpdateError as exc:
+            _go_home(self)
+            self.failed.emit(str(exc))
+            return
+        except Exception as exc:
+            _go_home(self)
+            self.failed.emit(f"The download failed ({type(exc).__name__}).")
+            return
+        _go_home(self)
+        self.finished.emit(path)

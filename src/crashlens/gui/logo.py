@@ -8,6 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFont,
     QIcon,
     QLinearGradient,
     QPainter,
@@ -15,6 +16,8 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
 )
+
+from crashlens import buildinfo
 
 # A camera-lens aperture with one blade knocked out of place: "lens" + "something
 # is off" - the thing CrashLens finds.
@@ -71,17 +74,41 @@ def draw(p: QPainter, size: float) -> None:
         p.restore()
 
 
-def pixmap(size: int) -> QPixmap:
+def draw_dev_mark(p: QPainter, size: float) -> None:
+    """Amber "DEV" tag in the corner, so the test edition is never mistaken for the real one."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#f59e0b"))
+    if size < 32:  # too small for letters: a dot
+        d = size * 0.42
+        p.drawEllipse(QRectF(size - d, size - d, d, d))
+    else:
+        h = size * 0.30
+        rect = QRectF(size * 0.30, size - h, size * 0.70, h)
+        p.drawRoundedRect(rect, h * 0.3, h * 0.3)
+        font = QFont()
+        font.setBold(True)
+        font.setPixelSize(max(8, int(h * 0.7)))
+        p.setFont(font)
+        p.setPen(QColor("#1f2937"))
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, "DEV")
+    p.restore()
+
+
+def pixmap(size: int, dev: bool | None = None) -> QPixmap:
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     draw(p, size)
+    if buildinfo.IS_DEV if dev is None else dev:
+        draw_dev_mark(p, size)
     p.end()
     return pm
 
 
-def icon() -> QIcon:
+def icon(dev: bool | None = None) -> QIcon:
     ic = QIcon()
     for s in (16, 24, 32, 48, 64, 128, 256):
-        ic.addPixmap(pixmap(s))
+        ic.addPixmap(pixmap(s, dev))
     return ic

@@ -83,9 +83,14 @@ def relaunch_as_admin() -> bool:
 
 def app_data_dir() -> Path:
     """Per-user folder for CrashLens' own files (audit log, settings)."""
+    from crashlens.buildinfo import IS_DEV
+
     base = os.environ.get("LOCALAPPDATA")
-    path = Path(base) / "CrashLens" if base else Path.home() / ".crashlens"
-    return path
+    # The Dev app keeps its own settings, so testing never changes the real app's.
+    name = "CrashLens Dev" if IS_DEV else "CrashLens"
+    return (
+        Path(base) / name if base else Path.home() / (".crashlens-dev" if IS_DEV else ".crashlens")
+    )
 
 
 def windows_dir() -> Path:

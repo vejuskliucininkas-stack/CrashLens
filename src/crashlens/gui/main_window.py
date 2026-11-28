@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from crashlens import APP_NAME, __version__
+from crashlens import APP_NAME, __version__, buildinfo, update
 from crashlens.core.models import Finding, ScanReport, Severity
 from crashlens.core.platform import relaunch_as_admin
 from crashlens.core.settings import LOOKBACK_CHOICES, Settings
@@ -61,14 +61,21 @@ from crashlens.gui import style as theme
 from crashlens.gui.dashboard import ScoreRing, Tile, placeholder_tiles, tiles_from_metrics
 from crashlens.gui.dialogs import ConfirmRepairDialog, FindingDialog, FixAllDialog, button, label
 from crashlens.gui.toast import Toast
-from crashlens.gui.workers import BatchRepairWorker, RepairWorker, ScanWorker
+from crashlens.gui.workers import (
+    BatchRepairWorker,
+    RepairWorker,
+    ScanWorker,
+    UpdateCheckWorker,
+    UpdateDownloadWorker,
+)
 from crashlens.repairs.catalog import REPAIRS
 from crashlens.report import render, write_report
 from crashlens.triage import Triage, ago, is_event, score_label, triage
 
 P_WELCOME, P_HOME, P_FIX, P_HELP, P_SETTINGS, P_DETAILS = range(6)
 NAV_ICONS = ("home", "fix", "help", "settings", "details")
-RELEASES_URL = "https://github.com/vejuskliucininkas-stack/CrashLens/releases/latest"
+RELEASES_URL = update.page_url(buildinfo.CHANNEL)
+VERSION_TEXT = buildinfo.version_text(__version__)
 NAV = [
     ("Home", P_HOME),
     ("Fix tools", P_FIX),
@@ -200,6 +207,8 @@ class MainWindow(QMainWindow):
         self._recheck_before: dict[str, str] | None = None
         self._fix_buttons: list[QPushButton] = []
         self.cards: list[QFrame] = []
+        self.update_info: update.UpdateInfo | None = None
+        self._update_busy = False
 
         self.setWindowTitle(APP_NAME + (" - demo" if env.demo else ""))
         self.setWindowIcon(logo.icon())
@@ -245,6 +254,8 @@ class MainWindow(QMainWindow):
             self.go(P_HOME)
         else:
             self.go(P_WELCOME)
+        if self.settings.auto_update and update.can_self_update():
+            QTimer.singleShot(4000, self._auto_check_updates)
 
     # ================================================================== layout
 
@@ -263,7 +274,9 @@ class MainWindow(QMainWindow):
         names = QVBoxLayout()
         names.setSpacing(0)
         names.addWidget(label(APP_NAME, "Brand", wrap=False))
-        names.addWidget(label("PC doctor", "Tagline", wrap=False))
+        names.addWidget(
+            label("Test edition" if buildinfo.IS_DEV else "PC doctor", "Tagline", wrap=False)
+        )
         brand.addLayout(names)
         brand.addStretch(1)
         lay.addLayout(brand)
@@ -276,7 +289,16 @@ class MainWindow(QMainWindow):
         self._paint_nav_icons()
         self.nav.currentRowChanged.connect(self._on_nav)
         lay.addWidget(self.nav, 1)
-        lay.addWidget(label(f"    Version {__version__}", "Small", wrap=False))
+        if buildinfo.IS_DEV:
+            badge = QLabel("DEV - test version")
+            badge.setObjectName("DevBadge")
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setStyleSheet(
+                "QLabel#DevBadge { background: #f59e0b; color: #1f2937; font-weight: 700;"
+                " border-radius: 8px; padding: 4px 8px; margin: 0 18px 6px 18px; }"
+            )
+            lay.addWidget(badge)
+        lay.addWidget(label(f"    Version {VERSION_TEXT}", "Small", wrap=False))
         return side
 
     def _paint_nav_icons(self) -> None:
@@ -427,6 +449,17 @@ class MainWindow(QMainWindow):
         self.fixed_banner = self._banner("")
         self.fixed_banner.setVisible(False)
         lay.addWidget(self.fixed_banner)
+
+        self.update_banner = self._banner("")
+        self.update_text = self.update_banner.layout().itemAt(0).widget()
+        self.update_button = button("Update now")
+        self.update_button.clicked.connect(self.install_update)
+        self.update_banner.layout().addWidget(self.update_button)
+        self.update_later = button("Later")
+        self.update_later.clicked.connect(lambda: self.update_banner.setVisible(False))
+        self.update_banner.layout().addWidget(self.update_later)
+        self.update_banner.setVisible(False)
+        lay.addWidget(self.update_banner)
 
         self.verdict_card, vl = _card("Hero", (26, 22, 26, 22))
         vrow = QHBoxLayout()
@@ -742,7 +775,7 @@ class MainWindow(QMainWindow):
         about.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
         info = QVBoxLayout()
         info.setSpacing(2)
-        info.addWidget(label(f"CrashLens {__version__}", "H2"))
+        info.addWidget(label(f"{APP_NAME} {VERSION_TEXT}", "H2"))
         info.addWidget(
             label(
                 "Finds out why your PC crashes, freezes or slows down - and "
@@ -750,12 +783,29 @@ class MainWindow(QMainWindow):
                 "Muted",
             )
         )
+        if buildinfo.IS_DEV:
+            info.addWidget(
+                label(
+                    "This is the <b>Dev</b> edition: it gets every new change first so you can "
+                    "test it. Everyone else gets a change only after it is published.",
+                    "Small",
+                )
+            )
         links = QHBoxLayout()
-        upd = button("Check for a new version", "Link")
-        upd.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(RELEASES_URL)))
-        links.addWidget(upd)
+        self.check_update_button = button("Check for updates")
+        self.check_update_button.clicked.connect(lambda: self.check_for_updates(manual=True))
+        links.addWidget(self.check_update_button)
+        page = button("Open the download page", "Link")
+        page.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(RELEASES_URL)))
+        links.addWidget(page)
         links.addStretch(1)
         info.addLayout(links)
+        self.update_status = label("", "Small")
+        self.update_status.setVisible(False)
+        info.addWidget(self.update_status)
+        self.auto_update_box = QCheckBox("Look for new versions when CrashLens starts")
+        self.auto_update_box.toggled.connect(self._set_auto_update)
+        info.addWidget(self.auto_update_box)
         about.addLayout(info, 1)
         cl.addLayout(about)
         lay.addWidget(card)
@@ -829,6 +879,9 @@ class MainWindow(QMainWindow):
         self.details_box.blockSignals(True)
         self.details_box.setChecked(self.settings.show_details)
         self.details_box.blockSignals(False)
+        self.auto_update_box.blockSignals(True)
+        self.auto_update_box.setChecked(self.settings.auto_update)
+        self.auto_update_box.blockSignals(False)
 
     def _changed(self) -> None:
         self.settings.save(self.env.settings_path)
@@ -1356,6 +1409,137 @@ class MainWindow(QMainWindow):
                 self._toast.place()
             except RuntimeError:
                 self._toast = None
+
+    # ================================================================== updates
+
+    def _set_auto_update(self, on: bool) -> None:
+        self.settings.auto_update = bool(on)
+        self.settings.save(self.env.settings_path)
+
+    def _auto_check_updates(self) -> None:
+        self.check_for_updates(manual=False)
+
+    def _show_update_status(self, text: str) -> None:
+        self.update_status.setText(text)
+        self.update_status.setVisible(bool(text))
+
+    def check_for_updates(self, manual: bool = True) -> None:
+        """Ask GitHub for a newer version of this edition (in the background)."""
+        if self._update_busy:
+            return
+        if buildinfo.CHANNEL not in buildinfo.RELEASE_TAG:
+            self._show_update_status(
+                "This copy runs from the source code, so it doesn't update itself. "
+                "Use the download page for the ready-made app."
+            )
+            return
+        self._update_busy = True
+        self._update_manual = manual
+        self.check_update_button.setEnabled(False)
+        self._show_update_status("Looking for a new version...")
+        worker = UpdateCheckWorker(buildinfo.CHANNEL, buildinfo.BUILD)
+        worker.finished.connect(self._on_update_checked)
+        worker.failed.connect(self._on_update_check_failed)
+        self._start(worker)
+
+    @Slot(object)
+    def _on_update_checked(self, info) -> None:
+        self._update_busy = False
+        self.check_update_button.setEnabled(True)
+        self.update_info = info
+        if info is None:
+            self._show_update_status(f"You have the newest version ({VERSION_TEXT}).")
+            if self._update_manual:
+                self.notify("You have the newest version.")
+            return
+        self._show_update_status(f"Version {info.label} is ready to install.")
+        notes = html.escape(info.notes.strip().splitlines()[0]) if info.notes.strip() else ""
+        self.update_text.setText(
+            f"<b>A new version of {html.escape(APP_NAME)} is ready</b> "
+            f"({html.escape(info.label)})." + (f"<br>{notes}" if notes else "")
+        )
+        self.update_button.setEnabled(True)
+        self.update_later.setVisible(True)
+        self.update_banner.setVisible(True)
+        if self._update_manual:
+            self.go(P_HOME)
+
+    @Slot(str)
+    def _on_update_check_failed(self, message: str) -> None:
+        self._update_busy = False
+        self.check_update_button.setEnabled(True)
+        self._show_update_status(f"Couldn't check for updates: {message}")
+        if self._update_manual:
+            self.notify(html.escape(message), "warn")
+
+    def _confirm_update(self, info: update.UpdateInfo) -> bool:
+        box = QMessageBox(self)
+        box.setWindowTitle(APP_NAME)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(f"Install version {info.label} now?")
+        box.setInformativeText(
+            "CrashLens will download the new version, check that it is genuine, then close "
+            "and open again by itself. It takes about a minute."
+        )
+        yes = box.addButton("Update now", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(yes)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def install_update(self) -> None:
+        """Download, check and install the new version - only after the person agrees."""
+        info = self.update_info
+        if info is None or self._update_busy:
+            return
+        target = update.current_exe()
+        if target is None or not update.folder_is_writable(target.parent):
+            QMessageBox.information(
+                self,
+                APP_NAME,
+                "CrashLens can't replace itself in the folder it is in. The download page "
+                "will open - download the new version there and use it instead.",
+            )
+            QDesktopServices.openUrl(QUrl(RELEASES_URL))
+            return
+        if not self._confirm_update(info):
+            return
+        self._update_busy = True
+        self._update_target = target
+        self.update_button.setEnabled(False)
+        self.update_later.setVisible(False)
+        self.update_text.setText("<b>Downloading the new version...</b> 0%")
+        worker = UpdateDownloadWorker(info, target.parent)
+        worker.progress.connect(self._on_update_progress)
+        worker.finished.connect(self._on_update_downloaded)
+        worker.failed.connect(self._on_update_download_failed)
+        self._start(worker)
+
+    @Slot(int, int, str)
+    def _on_update_progress(self, pct: int, _total: int, _name: str) -> None:
+        self.update_text.setText(f"<b>Downloading the new version...</b> {pct}%")
+
+    @Slot(object)
+    def _on_update_downloaded(self, path) -> None:
+        self.update_text.setText("<b>Installing...</b> CrashLens will open again in a moment.")
+        try:
+            update.start_install(Path(path), self._update_target)
+        except OSError as exc:
+            self._on_update_download_failed(f"The installer couldn't start ({exc}).")
+            return
+        QTimer.singleShot(300, self._quit_for_update)
+
+    def _quit_for_update(self) -> None:
+        QApplication.instance().quit()
+
+    @Slot(str)
+    def _on_update_download_failed(self, message: str) -> None:
+        self._update_busy = False
+        self.update_button.setEnabled(True)
+        self.update_later.setVisible(True)
+        self.update_text.setText(
+            f"<b>The update didn't work:</b> {html.escape(message)} Nothing was changed."
+        )
 
     def _start(self, worker) -> None:
         thread = QThread(self)

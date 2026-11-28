@@ -8,7 +8,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from crashlens import APP_NAME
+from crashlens import APP_NAME, update
 from crashlens.core.settings import Settings
 from crashlens.environment import build_environment
 from crashlens.gui import gcguard, logo
@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     gcguard.install()  # collect garbage only on the GUI thread
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(logo.icon())
+    update.cleanup_old()  # remove the previous .exe left behind by an update
     try:
         env = build_environment(demo=args.demo, dry_run=args.dry_run)
         settings = Settings.load(env.settings_path)
@@ -75,7 +76,7 @@ def _selftest() -> int:
     env = build_environment(
         demo=True, audit_path=tmp / "audit.log", settings_path=tmp / "settings.json"
     )
-    settings = Settings(welcomed=True)
+    settings = Settings(welcomed=True, auto_update=False)
     theme.apply(app, settings)
     window = MainWindow(env, settings)
     window.show()

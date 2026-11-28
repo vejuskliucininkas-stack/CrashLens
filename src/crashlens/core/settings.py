@@ -31,6 +31,7 @@ class Settings:
     # finding id -> ISO time it was marked as fixed (comes back if it happens again later)
     resolved: dict[str, str] = field(default_factory=dict)
     geometry: str = ""  # window size and position (Qt saveGeometry, base64)
+    auto_update: bool = True  # look for a new version when CrashLens starts
 
     def validated(self) -> Settings:
         return Settings(
@@ -41,6 +42,7 @@ class Settings:
             text_size=self.text_size if self.text_size in TEXT_SIZES else "normal",
             lookback_days=(self.lookback_days if self.lookback_days in LOOKBACK_CHOICES else 30),
             show_details=bool(self.show_details),
+            auto_update=bool(self.auto_update),
         )
 
     @classmethod

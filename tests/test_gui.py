@@ -335,3 +335,98 @@ def test_page_that_never_settles_cannot_freeze_the_window(qtbot):
 def test_background_threads_are_tidied_on_the_gui_thread(qtbot, window):
     scan(qtbot, window)
     qtbot.waitUntil(lambda: not window._threads, timeout=5000)
+
+
+# ---------------------------------------------------------------- updates
+
+
+def _update_info():
+    from crashlens import update
+
+    return update.UpdateInfo(
+        channel="stable",
+        version="0.3.0",
+        build=99,
+        asset="CrashLens.exe",
+        sha256="a" * 64,
+        size=10,
+        notes="Faster scans.\nMore details.",
+    )
+
+
+def test_source_copy_says_it_does_not_self_update(window):
+    window.check_update_button.click()
+    assert "source code" in window.update_status.text()
+    assert not window.update_banner.isVisibleTo(window)
+
+
+def test_new_version_shows_update_banner(qtbot, window, monkeypatch):
+    from crashlens import buildinfo, update
+
+    monkeypatch.setattr(buildinfo, "CHANNEL", "stable")
+    monkeypatch.setattr(update, "check", lambda channel, build: _update_info())
+    window.check_for_updates(manual=True)
+    qtbot.waitUntil(lambda: window.update_banner.isVisibleTo(window), timeout=5000)
+    assert "0.3.0 (build 99)" in window.update_text.text()
+    assert "Faster scans." in window.update_text.text()
+    window.update_later.click()
+    assert not window.update_banner.isVisibleTo(window)
+
+
+def test_up_to_date_and_failed_checks_are_explained(qtbot, window, monkeypatch):
+    from crashlens import buildinfo, update
+
+    monkeypatch.setattr(buildinfo, "CHANNEL", "stable")
+    monkeypatch.setattr(update, "check", lambda channel, build: None)
+    window.check_for_updates(manual=False)
+    qtbot.waitUntil(lambda: "newest version" in window.update_status.text(), timeout=5000)
+
+    def offline(channel, build):
+        raise update.UpdateError("Couldn't reach the internet.")
+
+    monkeypatch.setattr(update, "check", offline)
+    window.check_for_updates(manual=False)
+    qtbot.waitUntil(lambda: "reach the internet" in window.update_status.text(), timeout=5000)
+    assert window.check_update_button.isEnabled()
+
+
+def test_update_installs_only_after_yes(qtbot, window, monkeypatch, tmp_path):
+    from crashlens import update
+
+    exe = tmp_path / "CrashLens.exe"
+    exe.write_bytes(b"old")
+    window.update_info = _update_info()
+    monkeypatch.setattr(update, "current_exe", lambda: exe)
+    downloads, installs, quits = [], [], []
+
+    def fake_download(info, dest, progress=None):
+        downloads.append(dest)
+        progress(5, 10)
+        new = dest / "CrashLens.exe.new"
+        new.write_bytes(b"new")
+        return new
+
+    monkeypatch.setattr(update, "download", fake_download)
+    monkeypatch.setattr(update, "start_install", lambda new, target: installs.append((new, target)))
+    monkeypatch.setattr(window, "_quit_for_update", lambda: quits.append(1))
+
+    monkeypatch.setattr(window, "_confirm_update", lambda info: False)
+    window.install_update()
+    assert downloads == [] and installs == []
+
+    monkeypatch.setattr(window, "_confirm_update", lambda info: True)
+    window.install_update()
+    qtbot.waitUntil(lambda: quits == [1], timeout=5000)
+    assert downloads == [tmp_path]
+    assert installs == [(tmp_path / "CrashLens.exe.new", exe)]
+
+
+def test_update_without_exe_opens_download_page(window, monkeypatch):
+    from crashlens.gui import main_window as mw
+
+    opened, shown = [], []
+    monkeypatch.setattr(mw.QDesktopServices, "openUrl", lambda url: opened.append(url))
+    monkeypatch.setattr(mw.QMessageBox, "information", lambda *a: shown.append(a))
+    window.update_info = _update_info()
+    window.install_update()  # running from source: no .exe to replace
+    assert opened and shown

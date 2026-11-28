@@ -68,8 +68,36 @@ after you approve each one, and scanning never changes anything.
 The first time, Windows may show a blue box "Windows protected your PC" (the app
 is not code-signed yet): click **More info**, then **Run anyway**.
 
-A new CrashLens.exe is built, self-tested on Windows and published automatically
-every time the code changes.
+CrashLens updates itself: when a new version is published it shows
+"A new version is ready - Update now", downloads it from GitHub, checks it is
+genuine (SHA-256) and restarts. Nothing is installed without that click.
+
+## Two editions: Dev and public
+
+| | **CrashLens Dev** (for testing) | **CrashLens** (for everyone) |
+|---|---|---|
+| File | `CrashLens-Dev.exe` | `CrashLens.exe` |
+| Download | [dev release](https://github.com/vejuskliucininkas-stack/CrashLens/releases/tag/dev) | [latest release](https://github.com/vejuskliucininkas-stack/CrashLens/releases/latest) |
+| Gets a new version | every time the code changes | only when the owner publishes it |
+| Looks like | amber **DEV** tag on the icon and in the menu | the normal app |
+| Settings folder | `%LOCALAPPDATA%\CrashLens Dev` | `%LOCALAPPDATA%\CrashLens` |
+
+How a change reaches people:
+
+1. A change is pushed to `main`. GitHub builds both editions from the same code,
+   self-tests them on Windows, and publishes **CrashLens Dev** (release `dev`).
+2. Your Dev app says "A new version is ready" -> **Update now**. Test it.
+3. Happy with it? On GitHub open **Actions -> Publish to everyone -> Run workflow**
+   (works in the GitHub phone app too). You can type "What's new" for people to see.
+4. That copies the public CrashLens.exe built from exactly the code you tested to
+   the `latest` release, and every CrashLens app offers the update.
+
+Publishing refuses to run when there is nothing newer than what everyone already
+has, or when the file doesn't match its checksum. Each published version is also
+kept as its own release (`v0.3.0-build57`, ...) for the history.
+
+Note: apps download updates from the public Releases page, so the repository (or
+at least its releases) must be public for updates to work.
 
 Without the .exe, you can also download the source and double-click
 **CrashLens.bat**, which sets everything up by itself.
@@ -100,10 +128,13 @@ crashlens audit                     # repair history
 
 ```
 pip install -e ".[gui,build]"
-python packaging\build.py
+python packaging\build.py                          # CrashLens.exe + crashlens-cli.exe
+python packaging\build.py --editions stable,dev --build 42 --commit <sha>
 ```
-This creates `dist\CrashLens\CrashLens.exe` (desktop app) and
-`dist\crashlens-cli\crashlens-cli.exe` (command line).
+This creates `dist\CrashLens.exe`, `dist\CrashLens-Dev.exe` and
+`dist\crashlens-cli.exe`, plus `dist\version-*.json` (the update information)
+when `--build` is given. Icons are drawn from the logo code by
+`packaging\make_icons.py`.
 
 ## For developers
 

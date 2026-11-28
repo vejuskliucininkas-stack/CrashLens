@@ -1,0 +1,91 @@
+name: Publish to everyone
+
+# Gives the newest Dev build to everyone: copies the public CrashLens.exe that was
+# built from the same code as the Dev edition you tested to the public release
+# ("latest"). Every CrashLens app then offers the update.
+#
+# How to run it: GitHub -> Actions -> "Publish to everyone" -> Run workflow
+# (works in the GitHub phone app too).
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "What's new (people see this in the app). Leave empty for 'Improvements and fixes.'"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Get the tested candidate from the Dev release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p cand out
+          gh release download dev -D cand -p 'candidate-*' --clobber
+          ls -l cand
+      - name: Check it is newer than what everyone has now
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new=$(jq -r .build cand/candidate-version.json)
+          old=0
+          if gh release download latest -p version.json -O current.json 2>/dev/null; then
+            old=$(jq -r .build current.json)
+          fi
+          echo "Candidate build: $new - currently published build: $old"
+          if [ "$new" -le "$old" ]; then
+            echo "::error::Build $new is already published (everyone has build $old). Nothing new to publish."
+            exit 1
+          fi
+          sum=$(sha256sum cand/candidate-CrashLens.exe | cut -d' ' -f1)
+          want=$(jq -r .sha256 cand/candidate-version.json)
+          if [ "$sum" != "$want" ]; then
+            echo "::error::The candidate file doesn't match its checksum. Not publishing."
+            exit 1
+          fi
+      - name: Publish (release "latest")
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          notes="${NOTES:-Improvements and fixes.}"
+          cp cand/candidate-CrashLens.exe out/CrashLens.exe
+          cp cand/candidate-crashlens-cli.exe out/crashlens-cli.exe
+          jq --arg n "$notes" '.notes = $n' cand/candidate-version.json > out/version.json
+          build=$(jq -r .build out/version.json)
+          version=$(jq -r .version out/version.json)
+          commit=$(jq -r .commit out/version.json)
+          body=$(printf '%s\n\n%s\n\n%s' \
+            "**CrashLens $version (build $build)** - $notes" \
+            "Download **CrashLens.exe** below and double-click it. No installing needed. Already have CrashLens? It updates itself." \
+            "Windows may show a blue 'Windows protected your PC' box the first time: click **More info**, then **Run anyway**.")
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest --title "CrashLens" --notes "$body" --latest
+          fi
+          # .exe files first, version.json last.
+          gh release upload latest out/CrashLens.exe out/crashlens-cli.exe --clobber
+          gh release upload latest out/version.json --clobber
+          gh release edit latest --title "CrashLens $version" --notes "$body" --latest
+          if [ -n "$commit" ] && git cat-file -e "$commit^{commit}" 2>/dev/null; then
+            git push origin "+$commit:refs/tags/latest"
+            # A permanent copy of this version, for the history.
+            tag="v$version-build$build"
+            git push origin "$commit:refs/tags/$tag" || true
+            gh release create "$tag" out/CrashLens.exe out/crashlens-cli.exe out/version.json \
+              --title "CrashLens $version (build $build)" --notes "$body" --latest=false || true
+          fi
+          echo "### Published CrashLens $version (build $build) to everyone" >> "$GITHUB_STEP_SUMMARY"
