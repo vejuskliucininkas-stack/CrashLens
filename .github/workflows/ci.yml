@@ -29,7 +29,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libgl1
       - run: python -m pip install -e ".[dev]"
       - run: ruff check src tests scripts
-      - run: pytest -v
+      # -s: no output capture, so a freeze watchdog dump reaches the log
+      - run: pytest -v -s -o addopts=""
         timeout-minutes: 15
       - name: Live read-only scan (Windows)
         if: runner.os == 'Windows'

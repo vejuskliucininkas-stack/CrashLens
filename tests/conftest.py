@@ -57,6 +57,6 @@ def _freeze_watchdog():
     import faulthandler
     import sys
 
-    faulthandler.dump_traceback_later(150, exit=True, file=sys.stderr)
+    faulthandler.dump_traceback_later(150, repeat=True, exit=False, file=sys.stderr)
     yield
     faulthandler.cancel_dump_traceback_later()
