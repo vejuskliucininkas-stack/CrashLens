@@ -60,7 +60,19 @@ def version_file(name: str, desc: str) -> str:
     return str(out)
 
 
-COMMON = ["--noconfirm", "--clean", "--onefile", "--collect-submodules", "crashlens"]
+# --paths src: always bundle the code from this folder (where _build.py is written),
+# never an installed copy of CrashLens that lacks it.
+COMMON = [
+    "--noconfirm",
+    "--clean",
+    "--onefile",
+    "--paths",
+    "src",
+    "--collect-submodules",
+    "crashlens",
+    "--hidden-import",
+    "crashlens._build",
+]
 
 # The two editions of the app. Same code; only the name, icon and update channel differ.
 EDITIONS = {
@@ -108,6 +120,20 @@ def write_build_info(channel: str, build: int, commit: str, notes: str = "") -> 
     )
 
 
+def check_build_info(channel: str, build: int) -> None:
+    """Fail loudly unless Python sees exactly the build info we just wrote."""
+    code = (
+        "import sys; sys.path.insert(0, 'src'); import crashlens, crashlens.buildinfo as b; "
+        "print(crashlens.__file__); print(b.CHANNEL, b.BUILD)"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split("\n")
+    where, seen = Path(out[0]).resolve(), out[1].strip()
+    if ROOT / "src" not in where.parents or seen != f"{channel} {build}":
+        raise SystemExit(f"Build info not picked up: {where} reports {seen!r}")
+
+
 def pyinstaller(extra: list[str]) -> bool:
     extra = [version_file(*a.split(":", 2)[1:]) if a.startswith("@version:") else a for a in extra]
     cmd = [sys.executable, "-m", "PyInstaller", *COMMON, *extra]
@@ -152,6 +178,7 @@ def main() -> int:
     try:
         for channel in editions:
             write_build_info(channel, args.build, args.commit, args.notes)
+            check_build_info(channel, args.build)
             if not pyinstaller(gui_build(channel)):
                 return 1
             built.append(f"dist/{EDITIONS[channel][0]}.exe")

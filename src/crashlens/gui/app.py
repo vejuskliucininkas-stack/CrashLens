@@ -122,6 +122,8 @@ def _ask_install(settings, env) -> bool:
 
 def _selftest() -> int:
     """Open the window offscreen, run a demo check, close. Used by the .exe build."""
+    if update.current_exe() is not None and buildinfo.CHANNEL not in buildinfo.EXE_NAME:
+        return 3  # a built .exe that doesn't know its edition/build would never update
     import tempfile
     from pathlib import Path
 

@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install ".[gui,build]"
+      - run: python -m pip install -e ".[gui,build]"
       - name: Build CrashLens.exe, CrashLens-Dev.exe and crashlens-cli.exe
         shell: pwsh
         env:
