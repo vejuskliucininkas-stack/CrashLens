@@ -3,145 +3,200 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CodeStore – apps that do one job properly</title>
+<title>CodeStore – apps that just work</title>
 <meta name="description" content="CodeStore is a small app studio from Lithuania. Our first app, CrashLens, finds out why your Windows PC crashes and fixes it.">
 <meta property="og:title" content="CodeStore">
 <meta property="og:description" content="Small apps that do one job properly. Starting with CrashLens: find out why your PC crashes, and fix it.">
 <meta property="og:image" content="https://codestore.lt/assets/og.png">
-<meta name="theme-color" content="#2433ff">
+<meta name="theme-color" content="#06070d">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700&family=Unbounded:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --cobalt:#2433ff;
-  --cobalt-deep:#1520c9;
-  --ink:#0a1040;
-  --paper:#f3f4ff;
-  --signal:#ffe14d;
-  --white:#ffffff;
-  --muted:#5b628f;
-  --line:#d9dcf5;
+  --bg:#06070d;
+  --panel:#0d0f1c;
+  --line:rgba(255,255,255,.09);
+  --text:#eef0ff;
+  --muted:#9aa0c3;
+  --red:#ff3b5c;
+  --green:#22e58a;
+  --blue:#3b82ff;
+  --rgb:linear-gradient(90deg,#ff3b5c,#22e58a 50%,#3b82ff);
+  --amber:#fbbf24;
   --display:"Unbounded", system-ui, sans-serif;
-  --text:"Bricolage Grotesque", system-ui, sans-serif;
+  --body:"Bricolage Grotesque", system-ui, sans-serif;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--text);font-size:18px;line-height:1.55;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:18px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 img{max-width:100%;display:block}
 a{color:inherit}
-:focus-visible{outline:3px solid var(--signal);outline-offset:3px;border-radius:6px}
-.wrap{width:min(1180px,100% - 40px);margin-inline:auto}
+:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:8px}
+.wrap{width:min(1080px,100% - 40px);margin-inline:auto}
+
+/* ---------- animated backdrop ---------- */
+#field{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.aurora{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.aurora i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;animation:float 18s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:520px;height:520px;background:var(--red);top:-180px;left:-140px;opacity:.38}
+.aurora i:nth-child(2){width:460px;height:460px;background:var(--green);top:12%;right:-170px;animation-duration:22s;opacity:.28}
+.aurora i:nth-child(3){width:420px;height:420px;background:var(--blue);bottom:-180px;left:28%;animation-duration:26s;opacity:.35}
+@keyframes float{to{transform:translate(80px,60px) scale(1.15)}}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.06;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+main,header,footer{position:relative;z-index:2}
 
 /* ---------- top bar ---------- */
-.top{position:absolute;inset:0 0 auto 0;z-index:5}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--white);font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.02em}
-.brand-mark{width:34px;height:34px}
-.top nav{display:flex;gap:28px}
-.top nav a{color:#dfe2ff;text-decoration:none;font-weight:500}
-.top nav a:hover{color:var(--white)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:var(--display);font-weight:700;font-size:19px;letter-spacing:-.02em}
+.brand svg{width:32px;height:32px}
+header nav{display:flex;gap:6px;padding:6px;border:1px solid var(--line);border-radius:999px;background:rgba(13,15,28,.6);backdrop-filter:blur(10px)}
+header nav a{text-decoration:none;color:var(--muted);font-weight:500;font-size:16px;padding:7px 16px;border-radius:999px;transition:color .2s,background .2s}
+header nav a:hover{color:var(--text);background:rgba(255,255,255,.07)}
 
 /* ---------- hero ---------- */
-.hero{position:relative;background:var(--cobalt);color:var(--white);overflow:hidden;padding:150px 0 0}
-.hero::before{content:"";position:absolute;inset:0;
-  background-image:radial-gradient(rgba(255,255,255,.14) 1.4px,transparent 1.6px);
-  background-size:26px 26px;mask-image:linear-gradient(180deg,#000 30%,transparent 85%)}
-.hero .wrap{position:relative}
-.hero h1{font-family:var(--display);font-weight:900;font-size:clamp(46px,8.4vw,118px);line-height:.95;letter-spacing:-.045em;margin:0;max-width:11ch}
-.hero p.lead{font-size:clamp(18px,1.6vw,22px);max-width:34em;color:#e4e7ff;margin:28px 0 0}
-.actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:36px}
-.btn{display:inline-flex;align-items:center;gap:10px;font-family:var(--text);font-weight:700;font-size:18px;text-decoration:none;padding:16px 26px;border-radius:999px;transition:transform .15s ease, background .15s ease}
-.btn:active{transform:translateY(1px)}
-.btn-signal{background:var(--signal);color:var(--ink)}
-.btn-signal:hover{background:#fff07f}
-.btn-ghost{color:var(--white);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
-.btn-ghost:hover{box-shadow:inset 0 0 0 2px var(--white)}
-.btn svg{width:20px;height:20px}
-.small-print{font-size:15px;color:#c7ccff;margin-top:14px}
+.hero{text-align:center;padding:70px 0 40px}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:7px 16px 7px 8px;border:1px solid var(--line);border-radius:999px;background:rgba(13,15,28,.7);font-size:15px;color:var(--muted);text-decoration:none}
+.pill b{background:var(--rgb);color:#06070d;padding:3px 10px;border-radius:999px;font-weight:700;font-size:13px}
+.pill:hover{color:var(--text)}
+h1{font-family:var(--display);font-weight:900;font-size:clamp(40px,6.6vw,84px);line-height:1.02;letter-spacing:-.045em;margin:26px auto 0;max-width:13ch}
+h1 .line{display:block;overflow:hidden;padding-bottom:.06em}
+h1 .line span{display:inline-block;transform:translateY(105%);animation:rise .9s cubic-bezier(.2,.9,.2,1) forwards}
+h1 .line:nth-child(2) span{animation-delay:.12s}
+@keyframes rise{to{transform:none}}
+.shine{background:linear-gradient(100deg,#fff 15%,#ff3b5c 35%,#22e58a 50%,#3b82ff 65%,#fff 85%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .9s cubic-bezier(.2,.9,.2,1) .12s forwards,sheen 6s linear 1.2s infinite}
+@keyframes sheen{to{background-position:-250% 0}}
+.rotator{display:grid;justify-items:center;height:1.7em;overflow:hidden;margin:10px auto 0;font-family:var(--display);font-weight:500;font-size:clamp(16px,1.6vw,20px);color:#e7e9ff;opacity:0;animation:fade .8s ease .6s forwards}
+.rotator span{grid-area:1/1;animation:swap 9s infinite;opacity:0}
+.rotator span:nth-child(2){animation-delay:3s}
+.rotator span:nth-child(3){animation-delay:6s}
+@keyframes swap{0%{opacity:0;transform:translateY(60%)}3%,32%{opacity:1;transform:none}35%,100%{opacity:0;transform:translateY(-60%)}}
+.lead{max-width:32em;margin:22px auto 0;color:var(--muted);font-size:clamp(17px,1.5vw,20px);opacity:0;animation:fade .8s ease .5s forwards}
+@keyframes fade{to{opacity:1}}
+.actions{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:34px;opacity:0;animation:fade .8s ease .7s forwards}
+.btn{position:relative;display:inline-flex;align-items:center;gap:10px;font-family:var(--body);font-weight:700;font-size:17px;text-decoration:none;padding:15px 26px;border-radius:14px;transition:transform .2s ease,box-shadow .2s ease}
+.btn:hover{transform:translateY(-2px)}
+.btn svg{width:19px;height:19px}
+.btn-main{color:#06070d;background:var(--rgb);background-size:200% 100%;box-shadow:0 10px 40px -10px rgba(255,59,92,.6),0 10px 40px -10px rgba(59,130,255,.6);animation:rgbshift 6s linear infinite}
+@keyframes rgbshift{50%{background-position:100% 0}}
+.btn-main:hover{box-shadow:0 16px 50px -8px rgba(34,229,138,.7)}
+.btn-line{border:1px solid var(--line);background:rgba(13,15,28,.7)}
+.btn-line:hover{border-color:rgba(255,255,255,.3)}
+.fine{font-size:14px;color:#6f75a0;margin-top:14px}
 
-/* the shelf: the one big moment */
-.shelf{position:relative;margin-top:84px;height:250px}
-.shelf-board{position:absolute;left:-40px;right:-40px;bottom:0;height:34px;background:var(--cobalt-deep);border-top:6px solid #3a48ff}
-.slots{position:absolute;left:0;right:0;bottom:34px;display:flex;align-items:flex-end;gap:clamp(16px,3vw,40px)}
-.box{flex:0 0 auto;text-decoration:none;color:inherit;animation:drop .7s cubic-bezier(.2,1.4,.4,1) both}
-.box:nth-child(1){animation-delay:.15s}
-.box:nth-child(2){animation-delay:.3s}
-.box:nth-child(3){animation-delay:.45s}
-.box:nth-child(4){animation-delay:.6s}
-@keyframes drop{from{transform:translateY(-260px) rotate(-6deg);opacity:0}70%{opacity:1}to{transform:none;opacity:1}}
-.box-real{display:block;width:clamp(150px,18vw,200px)}
-.box-real img{width:100%;filter:drop-shadow(0 18px 0 rgba(10,16,64,.35));transition:transform .2s ease}
-.box-real:hover img{transform:translateY(-8px) rotate(-2deg)}
-.box-label{font-family:var(--display);font-weight:700;font-size:15px;margin:10px 0 0;color:var(--white);text-align:center}
-.box-empty{width:clamp(120px,14vw,160px);aspect-ratio:1;border-radius:22%;border:3px dashed rgba(255,255,255,.45);display:grid;place-items:center;color:rgba(255,255,255,.7);font-family:var(--display);font-weight:700;font-size:44px;margin-bottom:34px}
-.shelf-note{position:absolute;right:0;bottom:58px;max-width:250px;font-size:15px;color:#d9ddff;text-align:right}
+/* floating app */
+.stage{position:relative;height:340px;margin-top:40px;perspective:900px}
+.orbit{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;border:1px dashed rgba(255,255,255,.12);animation:spin 40s linear infinite}
+.orbit.o2{width:440px;height:440px;margin:-220px 0 0 -220px;animation-duration:70s;animation-direction:reverse}
+.orbit::after{content:"";position:absolute;top:-5px;left:50%;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 16px var(--green)}
+.orbit.o2::after{background:var(--red);box-shadow:0 0 16px var(--red)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.app3d{position:absolute;left:50%;top:50%;width:190px;height:190px;margin:-95px 0 0 -95px;transform-style:preserve-3d;transition:transform .15s ease-out}
+.app3d img{width:100%;height:100%;animation:bob 5s ease-in-out infinite;filter:drop-shadow(0 30px 40px rgba(59,130,255,.5))}
+@keyframes bob{50%{transform:translateY(-14px)}}
+.glow{position:absolute;left:50%;top:50%;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,59,92,.45),rgba(34,229,138,.45),rgba(59,130,255,.45),rgba(255,59,92,.45));filter:blur(40px);animation:pulse 4s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.18);opacity:.6}}
+.tag{position:absolute;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(13,15,28,.85);backdrop-filter:blur(8px);font-size:14px;color:var(--muted);white-space:nowrap;animation:bob 6s ease-in-out infinite}
+.tag b{color:var(--text)}
+.tag.t1{left:8%;top:26%}
+.tag.t2{right:8%;top:18%;animation-delay:-2s}
+.tag.t3{right:14%;bottom:12%;animation-delay:-4s}
+.tag .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:middle}
+
+/* ticker */
+.ticker{margin:60px 0 0;border-block:1px solid var(--line);background:rgba(13,15,28,.6);overflow:hidden;padding:18px 0}
+.ticker-track{display:flex;gap:48px;width:max-content;animation:scroll 32s linear infinite;font-family:var(--display);font-weight:500;font-size:17px;color:#c7cbea}
+.ticker-track span{display:inline-flex;align-items:center;gap:48px}
+.ticker-track span::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--red)}
+.ticker-track span:nth-child(3n+2)::after{background:var(--green)}
+.ticker-track span:nth-child(3n)::after{background:var(--blue)}
+@keyframes scroll{to{transform:translateX(-50%)}}
 
 /* ---------- sections ---------- */
-section{padding:110px 0}
-h2{font-family:var(--display);font-weight:700;font-size:clamp(32px,4.6vw,58px);line-height:1.02;letter-spacing:-.035em;margin:0 0 18px;max-width:16ch}
-.intro{color:var(--muted);max-width:36em;margin:0}
+section{padding:120px 0}
+h2{font-family:var(--display);font-weight:700;font-size:clamp(30px,4.2vw,52px);line-height:1.05;letter-spacing:-.035em;margin:0 0 16px}
+.sub{color:var(--muted);max-width:34em;margin:0}
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.9,.2,1)}
+.reveal.in{opacity:1;transform:none}
 
-/* apps list */
-.apps-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:24px;margin-top:48px}
-.app-card{background:var(--white);border-radius:28px;padding:34px;display:flex;flex-direction:column;gap:18px;border:1px solid var(--line)}
-.app-head{display:flex;gap:18px;align-items:center}
-.app-head img{width:72px;height:72px}
-.app-name{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:-.03em;margin:0}
-.app-meta{color:var(--muted);font-size:16px;margin:2px 0 0}
-.app-card p{margin:0}
-.app-card .btn{align-self:flex-start;background:var(--cobalt);color:var(--white)}
-.app-card .btn:hover{background:var(--cobalt-deep)}
-.app-soon{background:transparent;border:2px dashed #b9bee8;border-radius:28px;padding:34px;display:flex;flex-direction:column;justify-content:space-between;gap:24px}
-.app-soon h3{font-family:var(--display);font-weight:700;font-size:24px;letter-spacing:-.02em;margin:0}
-.app-soon p{color:var(--muted);margin:8px 0 0}
-.status{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
-.status::before{content:"";width:10px;height:10px;border-radius:50%;background:#16a34a}
-.status.wip::before{background:#f59e0b}
+/* apps */
+.apps{display:grid;grid-template-columns:1.4fr 1fr;gap:22px;margin-top:48px}
+.card{position:relative;border-radius:24px;padding:32px;background:var(--panel);border:1px solid var(--line);overflow:hidden;transform-style:preserve-3d;transition:transform .2s ease-out,border-color .3s}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,50%),rgba(34,229,138,.16),transparent 45%);opacity:0;transition:opacity .3s}
+.card:hover::before{opacity:1}
+.card:hover{border-color:rgba(34,229,138,.45)}
+.card > *{position:relative}
+.card-head{display:flex;gap:18px;align-items:center}
+.card-head img{width:68px;height:68px}
+.card h3{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:-.03em;margin:0}
+.meta{color:var(--muted);font-size:15px;margin:2px 0 0}
+.card p{margin:18px 0 0;color:#c9cdea}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:24px}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#86efac}
+.status::before{content:"";width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 10px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.status.wip{color:#fcd34d}
+.status.wip::before{background:var(--amber);animation:none}
+.soon{display:flex;flex-direction:column;justify-content:space-between;background:repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0 12px,transparent 12px 24px),var(--panel)}
+.soon .q{width:68px;height:68px;border-radius:18px;border:2px dashed rgba(255,255,255,.25);display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:28px;color:#8a90ba}
 
-/* crashlens feature */
-.feature{background:var(--ink);color:var(--white)}
-.feature .intro{color:#b6bbe6}
-.feature-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:56px;align-items:center;margin-top:56px}
-.screen{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 40px 80px -30px rgba(36,51,255,.6);background:#fff;transform:rotate(-1.2deg)}
-.screen-bar{height:34px;background:#e8eaf6;display:flex;align-items:center;gap:7px;padding:0 14px}
-.screen-bar i{width:11px;height:11px;border-radius:50%;background:#c3c7e0}
-.points{list-style:none;margin:0;padding:0;display:grid;gap:28px}
-.points h3{font-family:var(--display);font-weight:700;font-size:21px;letter-spacing:-.02em;margin:0 0 6px;color:var(--signal)}
-.points p{margin:0;color:#d7daf6}
+/* crashlens showcase */
+.show{display:grid;grid-template-columns:1.2fr 1fr;gap:56px;align-items:center;margin-top:56px}
+.screen{border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:-30px 40px 90px -40px rgba(255,59,92,.55),30px 50px 90px -40px rgba(59,130,255,.6),0 0 0 8px rgba(255,255,255,.03);background:#0f1115;transform:perspective(1200px) rotateY(8deg) rotateX(2deg);transition:transform .6s ease}
+.screen:hover{transform:perspective(1200px) rotateY(0) rotateX(0)}
+.screen-bar{height:32px;background:#1a1d27;display:flex;align-items:center;gap:7px;padding:0 13px}
+.screen-bar i{width:11px;height:11px;border-radius:50%;background:#fca5a5}
+.screen-bar i:nth-child(2){background:#fcd34d}
+.screen-bar i:nth-child(3){background:#86efac}
+.points{list-style:none;margin:0;padding:0;display:grid;gap:26px}
+.points li{display:grid;grid-template-columns:44px 1fr;gap:16px}
+.ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(255,59,92,.12);border:1px solid rgba(255,59,92,.4)}
+.ic svg{width:22px;height:22px;stroke:#ff8aa0}
+.points li:nth-child(2) .ic{background:rgba(34,229,138,.12);border-color:rgba(34,229,138,.4)}
+.points li:nth-child(2) .ic svg{stroke:#7cf2bb}
+.points li:nth-child(3) .ic{background:rgba(59,130,255,.12);border-color:rgba(59,130,255,.45)}
+.points li:nth-child(3) .ic svg{stroke:#93b8ff}
+.points h3{font-family:var(--display);font-weight:700;font-size:19px;letter-spacing:-.02em;margin:0 0 4px}
+.points p{margin:0;color:var(--muted);font-size:17px}
 
-/* idea strip */
-.idea{background:var(--signal);padding:84px 0}
-.idea .wrap{display:flex;flex-wrap:wrap;gap:28px;align-items:center;justify-content:space-between}
-.idea h2{margin:0;max-width:18ch}
-.idea .btn{background:var(--ink);color:var(--white)}
-.idea .btn:hover{background:#1c2470}
+/* cta */
+.cta{margin:0 auto;max-width:880px;text-align:center;padding:64px 32px;border-radius:32px;position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.cta-glow{position:absolute;inset:auto 0 -60% 0;height:120%;background:radial-gradient(closest-side,rgba(34,229,138,.22),transparent);pointer-events:none}
+.cta h2{margin:0 auto 12px;max-width:16ch}
+.cta .sub{margin:0 auto 30px}
 
-footer{padding:40px 0 56px;color:var(--muted);font-size:15px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;padding:50px 0 60px;color:#6f75a0;font-size:15px}
 
 @media (max-width:860px){
-  .top nav{display:none}
-  .apps-grid,.feature-grid{grid-template-columns:1fr}
-  .shelf{height:250px;margin-top:40px}
-  .box-real{width:132px}
-  .box-empty{width:112px;font-size:34px}
-  .shelf-note{display:none}
-  section{padding:80px 0}
+  header nav{display:none}
+  .apps,.show{grid-template-columns:1fr}
+  .stage{height:280px}
+  .tag{display:none}
+  .orbit.o2{width:340px;height:340px;margin:-170px 0 0 -170px}
+  .screen{transform:none}
+  section{padding:90px 0}
 }
 @media (prefers-reduced-motion:reduce){
-  *{animation:none!important;transition:none!important}
-  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  h1 .line span,.shine{transform:none}
+  .lead,.actions{opacity:1}
+  .reveal{opacity:1;transform:none}
+  .rotator{opacity:1}
+  .rotator span:first-child{opacity:1}
 }
 </style>
 </head>
 <body>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
 
-<header class="top">
+<header>
   <div class="wrap">
     <a class="brand" href="#top" aria-label="CodeStore home">
-      <svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#ffe14d"/><path d="M13 11l-6 6 6 6M21 11l6 6-6 6" fill="none" stroke="#0a1040" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 34 34" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3b5c"/><stop offset=".5" stop-color="#22e58a"/><stop offset="1" stop-color="#3b82ff"/></linearGradient></defs><rect width="34" height="34" rx="10" fill="url(#g)"/><path d="M13 11l-6 6 6 6M21 11l6 6-6 6" fill="none" stroke="#06070d" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       codestore
     </a>
     <nav aria-label="Main">
@@ -153,92 +208,105 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
 </header>
 
 <main id="top">
-  <section class="hero" aria-labelledby="hero-title">
+  <section class="hero" aria-labelledby="hero-title" style="padding-top:60px">
     <div class="wrap">
-      <h1 id="hero-title">Apps that do one job properly.</h1>
-      <p class="lead">CodeStore is a small app studio from Lithuania. We build simple tools for real, annoying problems. The first one, CrashLens, finds out why your PC keeps crashing and fixes it.</p>
+      <a class="pill" href="#crashlens"><b>New</b> CrashLens is out for Windows 11</a>
+      <h1 id="hero-title"><span class="line"><span>Apps that</span></span><span class="line"><span class="shine">just work.</span></span></h1>
+      <p class="lead">A small app studio from Lithuania. One job per app, done properly.</p>
+      <p class="rotator" aria-label="Tools that fix your PC, save your time and explain themselves"><span>Tools that fix your PC.</span><span>Tools that save your time.</span><span>Tools that explain themselves.</span></p>
       <div class="actions">
-        <a class="btn btn-signal" href="https://github.com/vejuskliucininkas-stack/CrashLens/releases/download/latest/CrashLens.exe">
+        <a class="btn btn-main" href="https://github.com/vejuskliucininkas-stack/CrashLens/releases/download/latest/CrashLens.exe">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Download CrashLens
         </a>
-        <a class="btn btn-ghost" href="#apps">See all apps</a>
+        <a class="btn btn-line" href="#apps">See all apps</a>
       </div>
-      <p class="small-print">Free, for Windows 11. No installer to click through.</p>
+      <p class="fine">Free, for Windows 11. Updates itself.</p>
 
-      <div class="shelf" aria-label="Our apps">
-        <div class="slots">
-          <a class="box box-real" href="#crashlens">
-            <img src="assets/crashlens-icon.png" alt="CrashLens app icon" width="200" height="200">
-            <p class="box-label">CrashLens</p>
-          </a>
-          <div class="box box-empty" aria-label="Next app, in the works">?</div>
-        </div>
-        <p class="shelf-note">More apps are on the way. The shelf has room.</p>
-        <div class="shelf-board" aria-hidden="true"></div>
+      <div class="stage" id="stage" aria-hidden="true">
+        <div class="orbit o2"></div>
+        <div class="orbit"></div>
+        <div class="glow"></div>
+        <div class="app3d" id="app3d"><img src="assets/crashlens-icon.png" alt=""></div>
+        <div class="tag t1"><span class="dot" style="background:#ef4444"></span><b>3 crashes</b> found</div>
+        <div class="tag t2"><span class="dot" style="background:#22c55e"></span>Disk C: <b>healthy</b></div>
+        <div class="tag t3"><span class="dot" style="background:#3b82ff"></span><b>Fix everything</b> &middot; done</div>
+      </div>
+    </div>
+    <div class="ticker" aria-label="What CrashLens checks">
+      <div class="ticker-track">
+        <span>Blue screens</span><span>Freezes</span><span>Driver crashes</span><span>Disk health</span><span>Windows Update</span><span>Program crashes</span><span>Virus protection</span><span>Free space</span><span>Memory</span>
+        <span aria-hidden="true">Blue screens</span><span aria-hidden="true">Freezes</span><span aria-hidden="true">Driver crashes</span><span aria-hidden="true">Disk health</span><span aria-hidden="true">Windows Update</span><span aria-hidden="true">Program crashes</span><span aria-hidden="true">Virus protection</span><span aria-hidden="true">Free space</span><span aria-hidden="true">Memory</span>
       </div>
     </div>
   </section>
 
   <section id="apps" aria-labelledby="apps-title">
     <div class="wrap">
-      <h2 id="apps-title">The apps</h2>
-      <p class="intro">Each app does one thing, explains itself in plain words and keeps itself up to date.</p>
-      <div class="apps-grid">
-        <article class="app-card">
-          <div class="app-head">
-            <img src="assets/crashlens-icon.png" alt="" width="72" height="72">
+      <h2 id="apps-title" class="reveal">The apps</h2>
+      <p class="sub reveal">Each one does one thing, speaks plain language and keeps itself up to date.</p>
+      <div class="apps">
+        <article class="card tilt reveal">
+          <div class="card-head">
+            <img src="assets/crashlens-icon.png" alt="" width="68" height="68">
             <div>
-              <h3 class="app-name">CrashLens</h3>
-              <p class="app-meta">PC doctor for Windows 11</p>
+              <h3>CrashLens</h3>
+              <p class="meta">PC doctor for Windows 11</p>
             </div>
           </div>
           <p>Blue screens, freezes, programs that close by themselves. CrashLens reads what Windows recorded, tells you what went wrong in normal words, and fixes what can be fixed with one button.</p>
-          <span class="status">Available now</span>
-          <a class="btn" href="https://github.com/vejuskliucininkas-stack/CrashLens/releases/download/latest/CrashLens.exe">Download for Windows</a>
-        </article>
-        <article class="app-soon">
-          <div>
-            <h3>Next app</h3>
-            <p>Being built right now. It lands here when it's ready, and it'll work the same way: one job, done properly.</p>
+          <div class="row">
+            <a class="btn btn-main" href="https://github.com/vejuskliucininkas-stack/CrashLens/releases/download/latest/CrashLens.exe">Download for Windows</a>
+            <span class="status">Available now</span>
           </div>
-          <span class="status wip">In the works</span>
+        </article>
+        <article class="card soon tilt reveal">
+          <div>
+            <div class="q" aria-hidden="true">?</div>
+            <h3 style="margin-top:20px">Next app</h3>
+            <p>Being built right now. It lands here when it's ready.</p>
+          </div>
+          <div class="row"><span class="status wip">In the works</span></div>
         </article>
       </div>
     </div>
   </section>
 
-  <section id="crashlens" class="feature" aria-labelledby="cl-title">
+  <section id="crashlens" aria-labelledby="cl-title">
     <div class="wrap">
-      <h2 id="cl-title">Why does my PC keep crashing?</h2>
-      <p class="intro">CrashLens answers that in about a minute. Press one button and it checks crashes, drives, updates, drivers and virus protection.</p>
-      <div class="feature-grid">
-        <figure class="screen" style="margin:0">
+      <h2 id="cl-title" class="reveal">Why does my PC keep crashing?</h2>
+      <p class="sub reveal">CrashLens answers that in about a minute. One button checks crashes, drives, updates, drivers and virus protection.</p>
+      <div class="show">
+        <figure class="screen reveal" style="margin:0">
           <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-          <img src="assets/crashlens-app.webp" alt="CrashLens home screen showing a health score of 37 out of 100, the problems it found and a Fix everything button" width="1180" height="760" loading="lazy">
+          <img src="assets/crashlens-app.webp" alt="CrashLens home screen with a health score of 37 out of 100, the problems it found and a Fix everything button" width="1180" height="760" loading="lazy">
         </figure>
         <ul class="points">
-          <li>
-            <h3>Finds the real cause</h3>
-            <p>It reads the crash records Windows already keeps, groups them, and shows what keeps going wrong. Old problems that stopped happening are moved out of the way.</p>
+          <li class="reveal">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span>
+            <div><h3>Finds the real cause</h3><p>Reads the crash records Windows already keeps and shows what keeps going wrong. Old problems get moved out of the way.</p></div>
           </li>
-          <li>
-            <h3>Fixes it, after asking</h3>
-            <p>Fix everything repairs Windows files, cleans junk, resets stuck updates and more. It makes a restore point first and never changes anything without your OK.</p>
+          <li class="reveal">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span>
+            <div><h3>Fixes it, after asking</h3><p>Repairs Windows files, cleans junk, resets stuck updates. Makes a restore point first and never changes anything without your OK.</p></div>
           </li>
-          <li>
-            <h3>Talks like a person</h3>
-            <p>No error codes thrown at you. Every problem comes with what it means and what to do next, in plain English. Light and dark mode included.</p>
+          <li class="reveal">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+            <div><h3>Talks like a person</h3><p>No error codes thrown at you. Every problem says what it means and what to do next. Light and dark mode included.</p></div>
           </li>
         </ul>
       </div>
     </div>
   </section>
 
-  <section id="ideas" class="idea" aria-labelledby="idea-title">
+  <section id="ideas" aria-labelledby="idea-title" style="padding-top:20px">
     <div class="wrap">
-      <h2 id="idea-title">Got a problem an app should fix?</h2>
-      <a class="btn" href="https://docs.google.com/forms/d/e/1FAIpQLSc4knrBOUDuG-BBmd3cy9-FANWj4A4y475GqQqXXBMvUsfGSg/viewform?usp=pp_url&amp;entry.1787237699=Idea">Send us your idea</a>
+      <div class="cta reveal">
+        <div class="cta-glow" aria-hidden="true"></div>
+        <h2 id="idea-title">Got a problem an app should fix?</h2>
+        <p class="sub">Tell us. The best ideas become the next app on this page.</p>
+        <a class="btn btn-main" href="https://docs.google.com/forms/d/e/1FAIpQLSc4knrBOUDuG-BBmd3cy9-FANWj4A4y475GqQqXXBMvUsfGSg/viewform?usp=pp_url&amp;entry.1787237699=Idea">Send your idea</a>
+      </div>
     </div>
   </section>
 </main>
@@ -250,5 +318,82 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
   </div>
 </footer>
 
+<script>
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Scroll reveals
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }), { threshold: 0.15 });
+  document.querySelectorAll(".reveal").forEach((el, i) => {
+    el.style.transitionDelay = (i % 3) * 90 + "ms";
+    io.observe(el);
+  });
+
+  if (still) return;
+
+  // Particle field that follows the mouse
+  const c = document.getElementById("field"), x = c.getContext("2d");
+  let W, H, dpr, pts = [], mouse = { x: -999, y: -999 };
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr;
+    const n = Math.round(Math.min(110, innerWidth / 12));
+    pts = Array.from({ length: n }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - .5) * .25 * dpr, vy: (Math.random() - .5) * .25 * dpr
+    }));
+  }
+  addEventListener("resize", size); size();
+  addEventListener("pointermove", (e) => { mouse.x = e.clientX * dpr; mouse.y = e.clientY * dpr; });
+  const R = 130, COLS = ["255,59,92", "34,229,138", "59,130,255"];
+  (function tick() {
+    x.clearRect(0, 0, W, H);
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > W) p.vx *= -1;
+      if (p.y < 0 || p.y > H) p.vy *= -1;
+      const dx = p.x - mouse.x, dy = p.y - mouse.y, d = Math.hypot(dx, dy);
+      if (d < R * dpr) { p.x += dx / d * 1.6; p.y += dy / d * 1.6; }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      x.fillStyle = "rgba(190,200,255,.55)";
+      x.beginPath(); x.arc(a.x, a.y, 1.3 * dpr, 0, 7); x.fill();
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < R * dpr) {
+          x.strokeStyle = `rgba(${COLS[(i + j) % 3]},${(1 - d / (R * dpr)) * .4})`;
+          x.lineWidth = dpr * .8;
+          x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  })();
+
+  // 3D tilt of the floating app icon
+  const stage = document.getElementById("stage"), app = document.getElementById("app3d");
+  stage.addEventListener("pointermove", (e) => {
+    const r = stage.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+    app.style.transform = `rotateY(${px * 30}deg) rotateX(${-py * 30}deg)`;
+  });
+  stage.addEventListener("pointerleave", () => { app.style.transform = ""; });
+
+  // Cards: spotlight + tilt
+  document.querySelectorAll(".tilt").forEach((card) => {
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+      card.style.setProperty("--mx", px * 100 + "%");
+      card.style.setProperty("--my", py * 100 + "%");
+      card.style.transform = `perspective(900px) rotateY(${(px - .5) * 8}deg) rotateX(${-(py - .5) * 8}deg)`;
+    });
+    card.addEventListener("pointerleave", () => { card.style.transform = ""; });
+  });
+})();
+</script>
 </body>
 </html>
