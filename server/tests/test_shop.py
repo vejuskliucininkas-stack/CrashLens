@@ -84,6 +84,28 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if path == "/v1/checkout/sessions":
             sid = next(iter(Fake.sessions))
             return self.send(200, {"data": [{"id": sid}]})
+        api = "/repos/vejuskliucininkas-stack/CrashLens/releases/tags/"
+        if path.startswith(api):
+            if self.headers.get("Authorization") != "Bearer ghp_fake":
+                return self.send(404, {"message": "Not Found"})  # private repo
+            tag = path[len(api) :]
+            exe = "CrashLens.exe" if tag == "latest" else "CrashLens-Dev.exe"
+            host = f"http://127.0.0.1:{self.server.server_port}"
+            return self.send(
+                200,
+                {
+                    "assets": [
+                        {"name": "version.json", "url": f"{host}/assets/{tag}/version.json"},
+                        {"name": exe, "url": f"{host}/assets/{tag}/{exe}"},
+                    ]
+                },
+            )
+        if path.startswith("/assets/"):
+            ok = self.headers.get("Authorization") == "Bearer ghp_fake"
+            if not ok or self.headers.get("Accept") != "application/octet-stream":
+                return self.send(404, {"message": "Not Found"})
+            _, _, tag, name = path.split("/", 3)
+            path = f"/vejuskliucininkas-stack/CrashLens/releases/download/{tag}/{name}"
         for tag, exe in (("latest", "CrashLens.exe"), ("dev", "CrashLens-Dev.exe")):
             base = f"/vejuskliucininkas-stack/CrashLens/releases/download/{tag}/"
             if path == base + "version.json":
@@ -305,6 +327,22 @@ def test_recover_sends_key_without_revealing_who_bought(shop):
     data = urllib.parse.urlencode({"email": "nobody@example.com"}).encode()
     code, _, b = get(shop["url"] + "/recover.php", form, data)
     assert code == 200 and a == b
+
+
+def test_private_repo_with_token(shop):
+    cfg = shop["private"] / "config.php"
+    port = cfg.read_text().split("'github' => 'http://127.0.0.1:", 1)[1].split("'", 1)[0]
+    cfg.write_text(
+        cfg.read_text().replace(
+            "];",
+            f"  'github_token' => 'ghp_fake',\n  'github_api' => 'http://127.0.0.1:{port}',\n];",
+        )
+    )
+    _, key, link, _ = buy(shop)
+    code, _, body = get(shop["url"] + "/download.php?t=" + link)
+    assert code == 200 and body == EXE
+    code, _, body = get(shop["url"] + "/api/update.php?channel=dev", {"X-License-Key": OWNER})
+    assert code == 200 and json.loads(body)["build"] == 40
 
 
 def test_without_config_nothing_is_sold(shop):

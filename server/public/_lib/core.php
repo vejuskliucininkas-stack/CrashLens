@@ -45,6 +45,8 @@ function config(): ?array
         'owner_keys' => [],
         'stripe_api' => 'https://api.stripe.com',
         'github' => 'https://github.com',
+        'github_api' => 'https://api.github.com',
+        'github_token' => '',   // read-only token, needed once the GitHub repository is private
     ];
 }
 
@@ -340,20 +342,48 @@ function count_download(string $key, int $limit = 30): bool
 
 // ------------------------------------------------------------------ files (served from GitHub releases, only after the key check)
 
-function release_url(string $channel, string $asset): string
+/** Headers for GitHub: with a token, release files of a PRIVATE repository work too. */
+function github_headers(bool $binary = false): array
 {
-    return rtrim(config()['github'], '/') . '/' . REPO . '/releases/download/' . RELEASE_TAG[$channel] . '/' . rawurlencode($asset);
+    $h = ['User-Agent: CodeStore-shop'];
+    $token = (string) (config()['github_token'] ?? '');
+    if ($token !== '') {
+        $h[] = 'Authorization: Bearer ' . $token;
+        $h[] = 'X-GitHub-Api-Version: 2022-11-28';
+        $h[] = $binary ? 'Accept: application/octet-stream' : 'Accept: application/vnd.github+json';
+    }
+    return $h;
 }
 
-function fetch_text(string $url, int $max = 65536): ?string
+/** Where to download a release file from (API asset URL when using a token). */
+function release_url(string $channel, string $asset): ?string
 {
+    $cfg = config();
+    if (($cfg['github_token'] ?? '') === '') {
+        return rtrim($cfg['github'], '/') . '/' . REPO . '/releases/download/' . RELEASE_TAG[$channel] . '/' . rawurlencode($asset);
+    }
+    $list = fetch_text(rtrim($cfg['github_api'], '/') . '/repos/' . REPO . '/releases/tags/' . RELEASE_TAG[$channel], 2000000, false);
+    $release = $list ? json_decode($list, true) : null;
+    foreach (($release['assets'] ?? []) as $a) {
+        if (($a['name'] ?? '') === $asset && !empty($a['url'])) {
+            return (string) $a['url'];
+        }
+    }
+    return null;
+}
+
+function fetch_text(?string $url, int $max = 65536, bool $binary = true): ?string
+{
+    if ($url === null) {
+        return null;
+    }
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_MAXREDIRS => 5,
         CURLOPT_TIMEOUT => 20,
-        CURLOPT_USERAGENT => 'CodeStore-shop',
+        CURLOPT_HTTPHEADER => github_headers($binary),
     ]);
     $body = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -383,6 +413,13 @@ function version_info(string $channel): ?array
 function stream_exe(string $channel): void
 {
     $asset = EXE_NAME[$channel];
+    $url = release_url($channel, $asset);
+    if ($url === null) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'This version is not published yet. Please try again later.';
+        return;
+    }
     $info = version_info($channel);
     @set_time_limit(0);
     while (ob_get_level()) {
@@ -395,12 +432,12 @@ function stream_exe(string $channel): void
     if ($info && isset($info['size'])) {
         header('Content-Length: ' . (int) $info['size']);
     }
-    $ch = curl_init(release_url($channel, $asset));
+    $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_MAXREDIRS => 5,
         CURLOPT_TIMEOUT => 600,
-        CURLOPT_USERAGENT => 'CodeStore-shop',
+        CURLOPT_HTTPHEADER => github_headers(true),
         CURLOPT_WRITEFUNCTION => function ($ch, $chunk) {
             echo $chunk;
             flush();
