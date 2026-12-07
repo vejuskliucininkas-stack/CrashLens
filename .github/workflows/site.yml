@@ -1,0 +1,51 @@
+name: Website (codestore.lt on Hostinger)
+
+# Builds the public web folder (site + shop) and puts it on the "hostinger"
+# branch. Hostinger's Git deployment pulls that branch into public_html.
+# Secrets (Stripe keys) are NOT here: they live in codestore-private/config.php
+# on the server, outside public_html.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "server/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  test-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the shop (real PHP, pretend Stripe)
+        run: |
+          php -v | head -1
+          php -m | grep -E "curl|pdo_sqlite"
+          python -m pip install pytest
+          python -m pytest server/tests -q -o addopts=""
+      - name: Build the web folder
+        run: |
+          rm -rf out && mkdir out
+          cp -r site/. out/
+          cp -r server/public/. out/
+          rm -f out/CNAME
+          find out -name "*.php" -print0 | xargs -0 -n1 php -l > /dev/null
+          ls -la out out/_lib out/api
+      - name: Publish to the hostinger branch
+        run: |
+          cd out
+          git init -q -b hostinger
+          git config user.name "codestore-bot"
+          git config user.email "codestore-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Website from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hostinger
