@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -89,6 +90,14 @@ NAV_ICONS = ("home", "fix", "help", "settings", "details", "reports")
 RELEASES_URL = update.page_url(buildinfo.CHANNEL)
 VERSION_TEXT = buildinfo.version_text(__version__)
 PUBLISH_URL = f"https://github.com/{buildinfo.REPO}/actions/workflows/publish.yml"
+
+
+def licence_urls() -> tuple[str, str]:
+    from crashlens import license
+
+    return license.BUY_URL, license.ADMIN_URL
+
+
 NAV = [
     ("Home", P_HOME),
     ("Fix tools", P_FIX),
@@ -485,6 +494,17 @@ class MainWindow(QMainWindow):
         self.fixed_banner = self._banner("")
         self.fixed_banner.setVisible(False)
         lay.addWidget(self.fixed_banner)
+
+        self.trial_banner = self._banner("")
+        self.trial_text = self.trial_banner.layout().itemAt(0).widget()
+        trial_buy = button("Buy – 3,99 €", "Primary")
+        trial_buy.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(licence_urls()[0])))
+        self.trial_banner.layout().addWidget(trial_buy)
+        trial_key = button("Enter key")
+        trial_key.clicked.connect(self.change_licence)
+        self.trial_banner.layout().addWidget(trial_key)
+        lay.addWidget(self.trial_banner)
+        self._refresh_trial_banner()
 
         self.update_banner = self._banner("")
         self.update_text = self.update_banner.layout().itemAt(0).widget()
@@ -1094,17 +1114,55 @@ class MainWindow(QMainWindow):
         now.clicked.connect(lambda: self.check_for_updates(manual=True))
         row.addWidget(now)
         publish = button("Publish this version to everyone")
-        publish.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PUBLISH_URL)))
+        publish.clicked.connect(self.publish_to_everyone)
         row.addWidget(publish)
         row.addStretch(1)
         cl.addLayout(row)
         cl.addWidget(
             label(
-                "<b>Publish</b> opens GitHub: press <b>Run workflow</b> there. Everyone's "
-                "CrashLens then offers the update.",
+                "<b>Publish</b> gives this build to everyone: their CrashLens shows the "
+                "update a few minutes later.",
                 "Small",
             )
         )
+        lay.addWidget(card)
+
+        card, cl = _card("Card", (26, 22, 26, 22))
+        cl.addWidget(label("Give CrashLens for free", "H2"))
+        cl.addWidget(
+            label(
+                "Creates a free full licence. Send the key to anyone - they paste it into "
+                "their trial and it becomes the full version.",
+                "Muted",
+            )
+        )
+        self.gift_email = QLineEdit()
+        self.gift_email.setPlaceholderText("Their email (optional - the key is emailed to them)")
+        cl.addWidget(self.gift_email)
+        self.gift_note = QLineEdit()
+        self.gift_note.setPlaceholderText("Note for yourself, e.g. their name (optional)")
+        cl.addWidget(self.gift_note)
+        row = QHBoxLayout()
+        gift = button("Create free licence", "Primary")
+        gift.clicked.connect(self.give_free_licence)
+        row.addWidget(gift)
+        self.gift_copy = button("Copy key")
+        self.gift_copy.setVisible(False)
+        self.gift_copy.clicked.connect(
+            lambda: QApplication.clipboard().setText(self.gift_key.text())
+        )
+        row.addWidget(self.gift_copy)
+        row.addStretch(1)
+        cl.addLayout(row)
+        self.gift_key = label("", "H2")
+        self.gift_key.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.gift_key.setVisible(False)
+        cl.addWidget(self.gift_key)
+        self.gift_status = label("", "Small")
+        cl.addWidget(self.gift_status)
+        dash = button("Sales, licences and free keys (also on your phone)", "Link")
+        dash.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(licence_urls()[1])))
+        cl.addWidget(dash)
         lay.addWidget(card)
 
         card, cl = _card("Card", (26, 22, 26, 22))
@@ -1143,6 +1201,47 @@ class MainWindow(QMainWindow):
         lay.addWidget(card)
         lay.addStretch(1)
         return area
+
+    def _owner_call(self, action: str, **fields) -> dict:
+        from crashlens import license
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            return license.admin(self.settings.license_key, action, **fields)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def give_free_licence(self) -> None:
+        ans = self._owner_call(
+            "grant", email=self.gift_email.text().strip(), note=self.gift_note.text().strip()
+        )
+        if not ans.get("ok"):
+            self.gift_status.setText(html.escape(str(ans.get("message", "Didn't work."))))
+            return
+        self.gift_key.setText(str(ans.get("key", "")))
+        self.gift_key.setVisible(True)
+        self.gift_copy.setVisible(True)
+        self.gift_status.setText(
+            "Emailed to them too." if ans.get("emailed") else "Copy the key and send it to them."
+        )
+        self.gift_email.clear()
+        self.gift_note.clear()
+
+    def publish_to_everyone(self) -> None:
+        notes, ok = QInputDialog.getText(
+            self,
+            "Publish to everyone",
+            f"Give build {buildinfo.BUILD or '-'} to everyone.\n\nWhat's new (people see this):",
+            text=buildinfo.NOTES or "Improvements and fixes.",
+        )
+        if not ok:
+            return
+        ans = self._owner_call("publish", notes=notes.strip() or "Improvements and fixes.")
+        if ans.get("ok"):
+            self.notify(html.escape(str(ans.get("message", "Publishing started."))))
+        else:
+            self.notify(html.escape(str(ans.get("message", "Didn't work."))), "warn")
+            QDesktopServices.openUrl(QUrl(PUBLISH_URL))  # do it on GitHub instead
 
     def _toggle_expert(self) -> None:
         self.details_box.setChecked(not self.details_box.isChecked())
@@ -1893,6 +1992,17 @@ class MainWindow(QMainWindow):
 
     # ================================================================== updates
 
+    def _refresh_trial_banner(self) -> None:
+        mode = getattr(self.settings, "licence_mode", "full")
+        days = self.settings.trial_days_left
+        self.trial_banner.setVisible(mode == "trial")
+        if mode == "trial":
+            left = "1 day" if days == 1 else f"{days} days"
+            self.trial_text.setText(
+                f"<b>Free trial - {left} left.</b> Like CrashLens? Buy the full version and "
+                "enter your key - no new download."
+            )
+
     def _licence_text(self) -> str:
         from crashlens import license
 
@@ -1907,8 +2017,10 @@ class MainWindow(QMainWindow):
 
         dialog = LicenceDialog(self.settings, self.env.settings_path, self)
         if dialog.exec():
+            self.settings.licence_mode = "full"
             self.licence_label.setText(self._licence_text())
-            self.notify("Licence key saved.")
+            self._refresh_trial_banner()
+            self.notify("<b>Thank you!</b> CrashLens is now the full version.")
 
     def _set_auto_update(self, on: bool) -> None:
         self.settings.auto_update = bool(on)

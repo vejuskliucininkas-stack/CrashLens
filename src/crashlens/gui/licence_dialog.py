@@ -1,4 +1,9 @@
-"""Asks for the licence key the first time CrashLens opens (it's a paid app)."""
+"""The licence screen: free 7-day trial, or a key bought at codestore.lt.
+
+Shown when CrashLens opens without an active key (new users, and existing users
+right after they update to the paid version). Entering a key turns the same app
+into the full version - nothing new to download.
+"""
 
 from __future__ import annotations
 
@@ -11,29 +16,66 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QVBoxLayout
 from crashlens import APP_NAME, license, update
 from crashlens.gui.dialogs import button, label
 
+FULL = "full"
+TRIAL = "trial"
+
 
 class LicenceDialog(QDialog):
-    def __init__(self, settings, settings_path, parent=None, activate=None) -> None:
+    """trial_days: None = don't offer the trial (e.g. 'Change licence key')."""
+
+    def __init__(
+        self, settings, settings_path, parent=None, activate=None, trial_days=None, offline=False
+    ) -> None:
         super().__init__(parent)
         self.settings = settings
         self.settings_path = settings_path
         self._activate = activate or license.activate
-        self.continued_offline = False
+        self.outcome = ""
         self.setWindowTitle(f"{APP_NAME} – licence")
         self.setModal(True)
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(540)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(28, 26, 28, 24)
         lay.setSpacing(12)
-        lay.addWidget(label("Enter your licence key", "H2"))
-        lay.addWidget(
-            label(
-                "CrashLens is a paid app. After buying it at <b>codestore.lt</b> you get a "
-                "licence key by email. Paste it here once - it works on up to 3 PCs.",
-                "Muted",
+        if trial_days is None:
+            title = "Enter your licence key"
+            text = "Paste the licence key from your email. It works on up to 3 PCs."
+        elif trial_days > 0:
+            title = "CrashLens is now sold at codestore.lt"
+            days = "1 more day" if trial_days == 1 else f"{trial_days} more days"
+            text = (
+                f"You can use every feature <b>free for {days}</b>. If you like it, buy the "
+                "full version for <b>3,99 €</b> and enter your key here - nothing new to "
+                "download, this app simply becomes the full version."
             )
-        )
+        else:
+            title = "Your free trial has ended"
+            text = (
+                "Thanks for trying CrashLens! To keep using it, buy the full version for "
+                "<b>3,99 €</b> at codestore.lt and enter your key here. Nothing new to "
+                "download."
+            )
+        lay.addWidget(label(title, "H2"))
+        lay.addWidget(label(text, "Muted"))
+        if offline and trial_days is not None:
+            lay.addWidget(
+                label(
+                    "codestore.lt couldn't be reached, so the trial is counted on this PC.", "Small"
+                )
+            )
+
+        self.trial_button = None
+        if trial_days:
+            self.trial_button = button(
+                "Continue free trial"
+                + (f" ({trial_days} days left)" if trial_days > 1 else " (last day)"),
+                "Primary",
+            )
+            self.trial_button.clicked.connect(self._continue_trial)
+            lay.addWidget(self.trial_button)
+
+        lay.addWidget(label("Already bought it? Enter your key:", "Small"))
         self.key = QLineEdit(settings.license_key)
         self.key.setPlaceholderText("CL-XXXX-XXXX-XXXX-XXXX")
         self.key.setMaxLength(40)
@@ -44,11 +86,10 @@ class LicenceDialog(QDialog):
         lay.addWidget(self.status)
 
         row = QHBoxLayout()
-        self.activate_button = button("Activate", "Primary")
-        self.activate_button.setDefault(True)
+        self.activate_button = button("Activate", None if trial_days else "Primary")
         self.activate_button.clicked.connect(self.try_activate)
         row.addWidget(self.activate_button)
-        buy = button("Buy CrashLens – 3,99 €")
+        buy = button("Buy full version – 3,99 €")
         buy.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(license.BUY_URL)))
         row.addWidget(buy)
         row.addStretch(1)
@@ -59,19 +100,20 @@ class LicenceDialog(QDialog):
         lost.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(license.RECOVER_URL)))
         row.addWidget(lost)
         row.addStretch(1)
-        self.offline_button = button("Continue for now")
-        self.offline_button.setVisible(False)
-        self.offline_button.clicked.connect(self._continue_offline)
-        row.addWidget(self.offline_button)
-        quit_button = button("Quit")
+        quit_button = button("Close" if trial_days is None else "Quit")
         quit_button.clicked.connect(self.reject)
         row.addWidget(quit_button)
         lay.addLayout(row)
+        (self.trial_button or self.activate_button).setDefault(True)
 
-    def _say(self, text: str, error: bool = True) -> None:
+    def _say(self, text: str) -> None:
         self.status.setText(text)
-        self.status.setStyleSheet("color: #dc2626;" if error else "")
+        self.status.setStyleSheet("color: #dc2626;")
         self.status.setVisible(True)
+
+    def _continue_trial(self) -> None:
+        self.outcome = TRIAL
+        self.accept()
 
     def try_activate(self) -> None:
         self.activate_button.setEnabled(False)
@@ -86,27 +128,33 @@ class LicenceDialog(QDialog):
             self.settings.license_ok = True
             self.settings.save(self.settings_path)
             update.set_license_key(self.settings.license_key)
+            self.outcome = FULL
             self.accept()
             return
         self._say(result.message)
-        if not result.reachable:
-            left = license.grace_left(self.settings.first_start)
-            if left > 0:
-                self.offline_button.setText(f"Continue for now ({left} days left)")
-                self.offline_button.setVisible(True)
-
-    def _continue_offline(self) -> None:
-        self.continued_offline = True
-        self.accept()
 
 
-def ensure_licence(settings, settings_path, activate=None, ask=None) -> bool:
-    """True when CrashLens may open: the key is active, or the person activates it now."""
+def ensure_licence(settings, settings_path, activate=None, ask=None, check_trial=None) -> str:
+    """'full', 'trial' (with settings.trial_days_left set) or '' (don't open CrashLens)."""
     if not settings.first_start:
         settings.first_start = date.today().isoformat()
         settings.save(settings_path)
     update.set_license_key(settings.license_key)
     if settings.license_ok and license.normalize(settings.license_key):
-        return True
-    dialog = LicenceDialog(settings, settings_path, activate=activate)
-    return (ask or (lambda d: d.exec()))(dialog) == QDialog.DialogCode.Accepted
+        return FULL
+    t = (check_trial or (lambda: license.trial(first_start=settings.first_start)))()
+    settings.trial_days_left = t.days_left
+    today = date.today().isoformat()
+    # During the trial the screen shows once a day; the Home page has a banner too.
+    if t.days_left > 0 and settings.trial_seen == today and ask is None:
+        return TRIAL
+    dialog = LicenceDialog(
+        settings, settings_path, activate=activate, trial_days=t.days_left, offline=not t.reachable
+    )
+    accepted = (ask or (lambda d: d.exec()))(dialog) == QDialog.DialogCode.Accepted
+    if not accepted:
+        return ""
+    if dialog.outcome == TRIAL:
+        settings.trial_seen = today
+        settings.save(settings_path)
+    return dialog.outcome

@@ -542,64 +542,133 @@ def test_credit_in_the_corner(window):
 
     texts = [w.text().strip() for w in window.sidebar.findChildren(QLabel)]
     assert "built by plytasuja" in texts
+
+
 # ---------------------------------------------------------------- licence
 
 
-def test_licence_dialog_activates_and_saves(qtbot, tmp_path):
-    from crashlens import license, update
-    from crashlens.core.settings import Settings
-    from crashlens.gui.licence_dialog import LicenceDialog, ensure_licence
-
-    settings = Settings()
-    path = tmp_path / "s.json"
-    answers = [license.Result(False, "Not valid."), license.Result(True, "Activated.")]
-    shown = []
-
-    def ask(dialog):
-        qtbot.addWidget(dialog)
-        shown.append(dialog)
-        dialog.key.setText("cl-abcd-efgh-jklm-npqr")
-        dialog.try_activate()  # first answer: rejected
-        assert "Not valid." in dialog.status.text() and not dialog.offline_button.isVisibleTo(
-            dialog
-        )
-        dialog.try_activate()  # second: accepted
-        return dialog.result()
-
-    assert ensure_licence(settings, path, activate=lambda k: answers.pop(0), ask=ask)
-    assert Settings.load(path).license_key == "CL-ABCD-EFGH-JKLM-NPQR"
-    assert Settings.load(path).license_ok and settings.first_start
-    # next start: no question
-    assert ensure_licence(Settings.load(path), path, ask=lambda d: pytest.fail("asked again"))
-    update.set_license_key("")
-    assert isinstance(shown[0], LicenceDialog)
-
-
-def test_licence_dialog_offline_grace_and_quit(qtbot, tmp_path):
+def _trial(days, reachable=True):
     from crashlens import license
+
+    return lambda: license.Trial(days, reachable)
+
+
+def test_new_user_gets_trial_then_upgrades_in_place(qtbot, tmp_path):
+    from crashlens import license, update
     from crashlens.core.settings import Settings
     from crashlens.gui.licence_dialog import ensure_licence
 
-    offline = license.Result(False, "Couldn't reach codestore.lt.", reachable=False)
+    path = tmp_path / "s.json"
+    s = Settings()
 
-    def ask_continue(dialog):
+    def continue_trial(dialog):
         qtbot.addWidget(dialog)
-        dialog.key.setText("CL-ABCD-EFGH-JKLM-NPQR")
-        dialog.try_activate()
-        assert dialog.offline_button.isVisibleTo(dialog)
-        dialog.offline_button.click()
+        assert "now sold at codestore.lt" in dialog.findChildren(type(dialog.status))[0].text()
+        assert "7 days left" in dialog.trial_button.text()
+        dialog.trial_button.click()
         return dialog.result()
 
-    s = Settings()
-    assert ensure_licence(s, tmp_path / "a.json", activate=lambda k: offline, ask=ask_continue)
-    assert not s.license_ok  # asked again next time
+    assert ensure_licence(s, path, ask=continue_trial, check_trial=_trial(7)) == "trial"
+    assert s.trial_days_left == 7
+    # same day again: no screen, still trial
+    s2 = Settings.load(path)
+    assert ensure_licence(s2, path, check_trial=_trial(6)) == "trial"
 
-    def ask_quit(dialog):
+    # buys it: enters the key in the same app
+    def enter_key(dialog):
         qtbot.addWidget(dialog)
+        dialog.key.setText("cl-abcd-efgh-jklm-npqr")
+        dialog.try_activate()
+        return dialog.result()
+
+    ok = lambda k: license.Result(True, "Activated.")  # noqa: E731
+    assert (
+        ensure_licence(Settings.load(path), path, activate=ok, ask=enter_key, check_trial=_trial(6))
+        == "full"
+    )
+    assert Settings.load(path).license_ok
+    assert ensure_licence(Settings.load(path), path, ask=lambda d: pytest.fail("asked")) == "full"
+    update.set_license_key("")
+
+
+def test_trial_over_means_buy_or_quit(qtbot, tmp_path):
+    from crashlens.core.settings import Settings
+    from crashlens.gui.licence_dialog import ensure_licence
+
+    def look(dialog):
+        qtbot.addWidget(dialog)
+        assert dialog.trial_button is None  # no more trial
+        titles = [w.text() for w in dialog.findChildren(type(dialog.status))]
+        assert any("trial has ended" in t for t in titles)
         dialog.reject()
         return dialog.result()
 
-    assert not ensure_licence(Settings(), tmp_path / "b.json", ask=ask_quit)
+    assert ensure_licence(Settings(), tmp_path / "s.json", ask=look, check_trial=_trial(0)) == ""
+
+
+def test_wrong_key_says_why(qtbot, tmp_path):
+    from crashlens import license
+    from crashlens.core.settings import Settings
+    from crashlens.gui.licence_dialog import LicenceDialog
+
+    d = LicenceDialog(
+        Settings(),
+        tmp_path / "s.json",
+        trial_days=3,
+        activate=lambda k: license.Result(False, "Not valid."),
+    )
+    qtbot.addWidget(d)
+    d.key.setText("CL-ABCD-EFGH-JKLM-NPQR")
+    d.try_activate()
+    assert "Not valid." in d.status.text() and d.result() == 0
+
+
+def test_trial_banner_and_upgrade_from_settings(qtbot, window, monkeypatch):
+    from crashlens.gui import licence_dialog
+
+    window.settings.licence_mode = "trial"
+    window.settings.trial_days_left = 3
+    window._refresh_trial_banner()
+    assert window.trial_banner.isVisibleTo(window)
+    assert "3 days left" in window.trial_text.text()
+    monkeypatch.setattr(licence_dialog.LicenceDialog, "exec", lambda self: 1)
+    window.change_licence()
+    assert not window.trial_banner.isVisibleTo(window)
+
+
+def test_owner_gives_free_licence_from_dev(window, monkeypatch):
+    from crashlens import license
+
+    calls = []
+
+    def fake_admin(key, action, **fields):
+        calls.append((action, fields))
+        return {"ok": True, "key": "CL-GIFT-AAAA-BBBB-CCCC", "emailed": False}
+
+    monkeypatch.setattr(license, "admin", fake_admin)
+    window.gift_email.setText("friend@example.com")
+    window.gift_note.setText("Tomas")
+    window.give_free_licence()
+    assert calls == [("grant", {"email": "friend@example.com", "note": "Tomas"})]
+    assert window.gift_key.text() == "CL-GIFT-AAAA-BBBB-CCCC"
+    assert not window.gift_copy.isHidden()
+
+
+def test_owner_publishes_from_dev(window, monkeypatch):
+    from crashlens import license
+    from crashlens.gui import main_window as mw
+
+    calls = []
+    monkeypatch.setattr(mw.QInputDialog, "getText", lambda *a, **k: ("Faster scans", True))
+    monkeypatch.setattr(
+        license,
+        "admin",
+        lambda key, action, **f: (
+            calls.append((action, f)) or {"ok": True, "message": "Publishing started."}
+        ),
+    )
+    window.publish_to_everyone()
+    assert calls == [("publish", {"notes": "Faster scans"})]
 
 
 def test_settings_shows_licence(window):

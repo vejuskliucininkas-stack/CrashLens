@@ -43,6 +43,8 @@ class Settings:
     license_key: str = ""  # bought at codestore.lt
     license_ok: bool = False  # the shop accepted the key on this PC
     first_start: str = ""  # YYYY-MM-DD, for the offline grace period
+    trial_seen: str = ""  # YYYY-MM-DD the trial screen was last shown
+    trial_days_left: int = 0  # not saved meaningfully; refreshed at every start
 
     def validated(self) -> Settings:
         return Settings(
@@ -59,6 +61,8 @@ class Settings:
             license_key=str(self.license_key or "")[:40],
             license_ok=bool(self.license_ok),
             first_start=str(self.first_start or "")[:10],
+            trial_seen=str(self.trial_seen or "")[:10],
+            trial_days_left=max(0, min(int(self.trial_days_left or 0), 30)),
         )
 
     @classmethod

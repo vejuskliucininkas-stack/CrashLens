@@ -36,10 +36,15 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def path_is_dispatch(path: str) -> bool:
+    return path.endswith("/actions/workflows/publish.yml/dispatches")
+
+
 class Fake(http.server.BaseHTTPRequestHandler):
     """Pretend Stripe API and GitHub releases."""
 
     sessions: dict = {}
+    dispatched: list = []
     paid = True
 
     def log_message(self, *a):
@@ -53,7 +58,15 @@ class Fake(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def do_POST(self):
+    def do_POST(self):  # noqa: N802 - http.server API
+        if path_is_dispatch(self.path):
+            n = int(self.headers.get("Content-Length", 0))
+            Fake.dispatched.append(json.loads(self.rfile.read(n)))
+            ok = self.headers.get("Authorization") == "Bearer gh_admin"
+            self.send_response(204 if ok else 401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         if self.path == "/v1/checkout/sessions":
             n = int(self.headers.get("Content-Length", 0))
             form = urllib.parse.parse_qs(self.rfile.read(n).decode())
@@ -128,6 +141,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def shop(tmp_path):
     Fake.sessions = {}
+    Fake.dispatched = []
     Fake.paid = True
     fake_port = free_port()
     fake = http.server.ThreadingHTTPServer(("127.0.0.1", fake_port), Fake)
@@ -144,6 +158,8 @@ def shop(tmp_path):
         f"  'owner_keys' => ['{OWNER}'],\n"
         f"  'stripe_api' => 'http://127.0.0.1:{fake_port}',\n"
         f"  'github' => 'http://127.0.0.1:{fake_port}',\n"
+        f"  'github_api' => 'http://127.0.0.1:{fake_port}',\n"
+        "  'github_admin_token' => 'gh_admin',\n"
         "];\n"
     )
     mail = tmp_path / "mail.log"
@@ -217,12 +233,14 @@ def buy_again(shop, sid):
     return sid, html.split('id="key">', 1)[1].split("<", 1)[0], None, html
 
 
-def test_no_free_download(shop):
-    for url in ("/download.php", "/download.php?channel=stable", "/download.php?t=forged"):
-        code, _, body = get(shop["url"] + url)
-        assert code in (403, 410) and body != EXE
-    code, _, body = get(shop["url"] + "/download.php", {"X-License-Key": "CL-AAAA-BBBB-CCCC-DDDD"})
-    assert code == 403
+def test_trial_download_is_free_but_test_builds_are_not(shop):
+    # The public edition downloads freely: without a key it runs as a 7-day trial.
+    code, headers, body = get(shop["url"] + "/download.php")
+    assert code == 200 and body == EXE
+    code, _, body = get(shop["url"] + "/download.php?channel=dev")
+    assert code == 403 and body != EXE
+    code, _, _ = get(shop["url"] + "/download.php?t=forged")
+    assert code == 410
 
 
 def test_unpaid_or_unknown_session_gets_no_key(shop):
@@ -261,7 +279,7 @@ def test_updates_need_a_licence_and_dev_needs_the_owner(shop):
     code, _, body = get(shop["url"] + "/api/update.php?channel=stable", {"X-License-Key": key})
     assert code == 200 and json.loads(body)["build"] == 40
     code, _, _ = get(shop["url"] + "/api/update.php?channel=stable")
-    assert code == 403
+    assert code == 200  # trial copies get updates too
     code, _, _ = get(shop["url"] + "/api/update.php?channel=dev", {"X-License-Key": key})
     assert code == 403  # buyers don't get test builds
     code, _, body = get(shop["url"] + "/api/update.php?channel=dev", {"X-License-Key": OWNER})
@@ -356,3 +374,66 @@ def test_code_folder_is_blocked_and_prints_nothing(shop):
     # Even where .htaccess is ignored, opening the code file shows nothing.
     code, _, body = get(shop["url"] + "/_lib/core.php")
     assert body.strip() == b""
+
+
+def post_json(shop, path, payload, key=None):
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["X-License-Key"] = key
+    code, _, body = get(shop["url"] + path, headers, json.dumps(payload).encode())
+    return code, json.loads(body)
+
+
+def test_trial_is_seven_days_per_pc_and_cannot_be_restarted(shop):
+    code, ans = post_json(shop, "/api/trial.php", {"machine": "pc-a"})
+    assert code == 200 and ans["days_left"] == 7
+    # pretend the trial started 5 days ago
+    import sqlite3
+
+    db = sqlite3.connect(shop["private"] / "data" / "licenses.sqlite")
+    db.execute("UPDATE trials SET first_seen = datetime('now', '-5 days') WHERE machine = 'pc-a'")
+    db.commit()
+    assert post_json(shop, "/api/trial.php", {"machine": "pc-a"})[1]["days_left"] == 2
+    db.execute("UPDATE trials SET first_seen = datetime('now', '-30 days') WHERE machine = 'pc-a'")
+    db.commit()
+    db.close()
+    assert post_json(shop, "/api/trial.php", {"machine": "pc-a"})[1]["days_left"] == 0
+    assert post_json(shop, "/api/trial.php", {"machine": "pc-b"})[1]["days_left"] == 7
+    assert post_json(shop, "/api/trial.php", {"machine": "!!"})[0] == 400
+
+
+def test_owner_tools_need_the_owner_key(shop):
+    _, key, _, _ = buy(shop)
+    for k in (None, key, "CL-FAKE-FAKE-FAKE-FAKE"):
+        assert post_json(shop, "/api/admin.php", {"action": "stats"}, k)[0] == 403
+
+
+def test_owner_gives_free_licence_and_sees_stats(shop):
+    buy(shop)
+    code, ans = post_json(
+        shop,
+        "/api/admin.php",
+        {"action": "grant", "email": "friend@example.com", "note": "Tomas"},
+        OWNER,
+    )
+    assert code == 200 and ans["key"].startswith("CL-") and ans["emailed"]
+    free = ans["key"]
+    assert "for free" in shop["mail"].read_text()
+    assert activate(shop, free, "friend-pc")[1]["ok"]
+    post_json(shop, "/api/trial.php", {"machine": "x"})
+    code, st = post_json(shop, "/api/admin.php", {"action": "stats"}, OWNER)
+    assert st["paid"] == 1 and st["revenue_eur"] == 3.99 and st["free"] == 1 and st["trials"] == 1
+    assert {row["kind"] for row in st["licences"]} == {"paid", "free"}
+    # switch it off and on again
+    assert post_json(shop, "/api/admin.php", {"action": "revoke", "key": free}, OWNER)[1]["ok"]
+    assert not activate(shop, free, "friend-pc")[1]["ok"]
+    assert post_json(shop, "/api/admin.php", {"action": "restore", "key": free}, OWNER)[1]["ok"]
+    assert activate(shop, free, "friend-pc")[1]["ok"]
+
+
+def test_owner_publishes_to_everyone(shop):
+    code, ans = post_json(
+        shop, "/api/admin.php", {"action": "publish", "notes": "Faster scans"}, OWNER
+    )
+    assert code == 200 and ans["ok"]
+    assert Fake.dispatched == [{"ref": "main", "inputs": {"notes": "Faster scans"}}]

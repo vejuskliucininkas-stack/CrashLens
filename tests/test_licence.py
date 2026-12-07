@@ -98,3 +98,24 @@ def test_licence_settings_roundtrip(tmp_path):
         True,
         "2026-12-07",
     )
+
+
+def test_trial_from_the_shop_and_offline_fallback():
+    t = license.trial(machine="pc", post=poster(200, {"days_left": 5}))
+    assert t.days_left == 5 and t.reachable
+    t = license.trial(
+        machine="pc",
+        post=poster(0, OSError("down")),
+        first_start="2026-12-05",
+        today=date(2026, 12, 7),
+    )
+    assert t.days_left == 5 and not t.reachable
+    assert license.trial(machine="pc", post=poster(200, {"days_left": 99})).days_left == 7
+
+
+def test_owner_tools_send_the_action():
+    post = poster(200, {"ok": True, "key": "CL-GIFT-AAAA-BBBB-CCCC"})
+    ans = license.admin("CL-OWNR-AAAA-BBBB-CCCC", "grant", post=post, email="a@b.lt")
+    assert ans["ok"] and post.calls[0][1] == {"action": "grant", "email": "a@b.lt"}
+    assert not license.admin("x", "stats", post=poster(0, OSError("down")))["ok"]
+    assert "owner" in license.admin("x", "stats", post=poster(403, {"ok": False}))["message"]

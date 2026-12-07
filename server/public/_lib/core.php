@@ -12,6 +12,7 @@ const PRICE_CENTS = 399;            // 3,99 EUR
 const CURRENCY = 'eur';
 const PRODUCT_NAME = 'CrashLens';
 const MAX_MACHINES = 3;             // one licence works on up to 3 PCs
+const TRIAL_DAYS = 7;               // free trial, counted per PC
 const REPO = 'vejuskliucininkas-stack/CrashLens';
 const RELEASE_TAG = ['stable' => 'latest', 'dev' => 'dev'];
 const EXE_NAME = ['stable' => 'CrashLens.exe', 'dev' => 'CrashLens-Dev.exe'];
@@ -89,6 +90,14 @@ function db(): PDO
         last_seen TEXT NOT NULL,
         PRIMARY KEY (key, machine)
     )');
+    $cols = array_column($pdo->query('PRAGMA table_info(licenses)')->fetchAll(), 'name');
+    if (!in_array('kind', $cols, true)) {
+        $pdo->exec("ALTER TABLE licenses ADD COLUMN kind TEXT NOT NULL DEFAULT 'paid'");
+    }
+    if (!in_array('note', $cols, true)) {
+        $pdo->exec('ALTER TABLE licenses ADD COLUMN note TEXT');
+    }
+    $pdo->exec('CREATE TABLE IF NOT EXISTS trials (machine TEXT PRIMARY KEY, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS downloads (key TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (key, day))');
     return $pdo;
 }
@@ -145,7 +154,112 @@ function may_use_channel(string $key, string $channel): bool
     if (!isset(RELEASE_TAG[$channel])) {
         return false;
     }
-    return $channel === 'dev' ? is_owner_key($key) : key_is_valid($key);
+    // The public edition is free to download: without a key it runs as a 7-day
+    // trial. Test (Dev) builds are only for the owner.
+    return $channel === 'dev' ? is_owner_key($key) : true;
+}
+
+function clean_machine(string $machine): string
+{
+    return substr((string) preg_replace('/[^A-Za-z0-9_-]/', '', $machine), 0, 64);
+}
+
+/** The trial of this PC: [days_left, started]. The first ask starts it. */
+function trial_status(string $machine): array
+{
+    $machine = clean_machine($machine);
+    if ($machine === '') {
+        return [0, ''];
+    }
+    $pdo = db();
+    $st = $pdo->prepare('SELECT first_seen FROM trials WHERE machine = ?');
+    $st->execute([$machine]);
+    $row = $st->fetch();
+    if (!$row) {
+        $pdo->prepare('INSERT OR IGNORE INTO trials (machine, first_seen, last_seen) VALUES (?, ?, ?)')
+            ->execute([$machine, now(), now()]);
+        return [TRIAL_DAYS, gmdate('Y-m-d')];
+    }
+    $pdo->prepare('UPDATE trials SET last_seen = ? WHERE machine = ?')->execute([now(), $machine]);
+    $used = intdiv(time() - strtotime($row['first_seen'] . ' UTC'), 86400);
+    return [max(0, TRIAL_DAYS - $used), substr($row['first_seen'], 0, 10)];
+}
+
+/** A licence the owner gives away for free. */
+function grant_license(string $email = '', string $note = ''): array
+{
+    $email = filter_var(trim($email), FILTER_VALIDATE_EMAIL) ? trim($email) : '';
+    $pdo = db();
+    for ($try = 0; $try < 5; $try++) {
+        $key = new_key();
+        try {
+            $pdo->prepare("INSERT INTO licenses (key, session_id, email, amount, currency, created, kind, note) VALUES (?, ?, ?, 0, 'eur', ?, 'free', ?)")
+                ->execute([$key, 'free-' . bin2hex(random_bytes(8)), $email, now(), substr($note, 0, 200)]);
+            break;
+        } catch (PDOException $e) {
+            continue;
+        }
+    }
+    $st = $pdo->prepare('SELECT * FROM licenses WHERE key = ?');
+    $st->execute([$key]);
+    $row = $st->fetch();
+    if ($email && send_key_email($email, $key, true)) {
+        $pdo->prepare('UPDATE licenses SET emailed = 1 WHERE key = ?')->execute([$key]);
+    }
+    return $row;
+}
+
+function stats(): array
+{
+    $pdo = db();
+    $one = fn (string $sql) => $pdo->query($sql)->fetch();
+    $paid = $one("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS cents FROM licenses WHERE kind = 'paid' AND revoked = 0");
+    $free = $one("SELECT COUNT(*) AS n FROM licenses WHERE kind = 'free' AND revoked = 0");
+    $refunded = $one('SELECT COUNT(*) AS n FROM licenses WHERE revoked = 1');
+    $trials = $one('SELECT COUNT(*) AS n FROM trials');
+    $week = $one("SELECT COUNT(*) AS n FROM trials WHERE first_seen >= datetime('now', '-7 days')");
+    $pcs = $one('SELECT COUNT(*) AS n FROM machines');
+    $recent = $pdo->query('SELECT key, email, amount, kind, note, created, revoked FROM licenses ORDER BY created DESC LIMIT 50')->fetchAll();
+    return [
+        'paid' => (int) $paid['n'],
+        'revenue_eur' => round(((int) $paid['cents']) / 100, 2),
+        'free' => (int) $free['n'],
+        'refunded' => (int) $refunded['n'],
+        'trials' => (int) $trials['n'],
+        'trials_7d' => (int) $week['n'],
+        'activated_pcs' => (int) $pcs['n'],
+        'licences' => $recent,
+    ];
+}
+
+/** Start GitHub's "Publish to everyone" workflow (needs a server-side token). */
+function publish_to_everyone(string $notes): array
+{
+    $cfg = config();
+    $token = (string) ($cfg['github_admin_token'] ?? '');
+    if ($token === '') {
+        return [false, 'Publishing from here is not switched on yet (no GitHub token on the server).'];
+    }
+    $ch = curl_init(rtrim($cfg['github_api'], '/') . '/repos/' . REPO . '/actions/workflows/publish.yml/dispatches');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode(['ref' => 'main', 'inputs' => ['notes' => substr($notes, 0, 500)]]),
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: CodeStore-shop',
+            'Accept: application/vnd.github+json',
+            'X-GitHub-Api-Version: 2022-11-28',
+            'Authorization: Bearer ' . $token,
+            'Content-Type: application/json',
+        ],
+    ]);
+    curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return $code === 204
+        ? [true, 'Publishing started. Everyone gets the update in about 2 minutes.']
+        : [false, "GitHub didn't start publishing (error $code)."];
 }
 
 /** Record a PC using this key. Returns [ok, message]. */
@@ -154,7 +268,7 @@ function activate(string $key, string $machine): array
     if (!key_is_valid($key)) {
         return [false, 'This licence key is not valid. Check it, or buy CrashLens at codestore.lt.'];
     }
-    $machine = substr(preg_replace('/[^A-Za-z0-9_-]/', '', $machine), 0, 64);
+    $machine = clean_machine($machine);
     if ($machine === '') {
         return [false, 'This PC could not be identified.'];
     }
@@ -328,7 +442,7 @@ function check_token(string $token): ?array
 
 function count_download(string $key, int $limit = 30): bool
 {
-    if (is_owner_key($key)) {
+    if ($key === '' || is_owner_key($key)) {  // free trial downloads aren't counted per key
         return true;
     }
     $day = gmdate('Y-m-d');
@@ -450,13 +564,13 @@ function stream_exe(string $channel): void
 
 // ------------------------------------------------------------------ email
 
-function send_key_email(string $to, string $key): bool
+function send_key_email(string $to, string $key, bool $gift = false): bool
 {
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
         return false;
     }
     $link = site_url('download.php') . '?t=' . make_token($key, 'stable', 30 * 86400);
-    $body = "Thank you for buying CrashLens!\r\n\r\n"
+    $body = ($gift ? "You've been given CrashLens for free!\r\n\r\n" : "Thank you for buying CrashLens!\r\n\r\n")
         . "Your licence key:\r\n\r\n    $key\r\n\r\n"
         . "Download CrashLens (link works for 30 days):\r\n$link\r\n\r\n"
         . "Open CrashLens, paste the key when it asks, and you're done. The key works on up to "
@@ -468,7 +582,7 @@ function send_key_email(string $to, string $key): bool
         file_put_contents(getenv('CODESTORE_MAIL_LOG'), "$to\n$body\n", FILE_APPEND);
         return true;
     }
-    return mail($to, 'Your CrashLens licence key', $body, $headers);
+    return mail($to, $gift ? 'CrashLens is yours, free' : 'Your CrashLens licence key', $body, $headers);
 }
 
 // ------------------------------------------------------------------ output

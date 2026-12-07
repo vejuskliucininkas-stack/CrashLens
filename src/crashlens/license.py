@@ -24,9 +24,12 @@ from crashlens import buildinfo
 
 KEY_RE = re.compile(r"^CL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
 GRACE_DAYS = 7
+TRIAL_DAYS = 7
 TIMEOUT = 15
 BUY_URL = f"{buildinfo.SHOP}/buy.php"
 RECOVER_URL = f"{buildinfo.SHOP}/recover.php"
+ADMIN_URL = f"{buildinfo.SHOP}/admin/"
+OFFLINE = "Couldn't reach codestore.lt. Check your internet connection."
 
 
 def normalize(key: str) -> str:
@@ -77,12 +80,11 @@ class Result:
 Poster = Callable[[str, bytes], tuple[int, bytes]]
 
 
-def _post(url: str, body: bytes) -> tuple[int, bytes]:
-    req = urllib.request.Request(  # noqa: S310 - fixed https URL
-        url,
-        data=body,
-        headers={"Content-Type": "application/json", "User-Agent": "CrashLens-licence"},
-    )
+def _post(url: str, body: bytes, key: str = "") -> tuple[int, bytes]:
+    headers = {"Content-Type": "application/json", "User-Agent": "CrashLens-licence"}
+    if key:
+        headers["X-License-Key"] = key
+    req = urllib.request.Request(url, data=body, headers=headers)  # noqa: S310 - fixed https URL
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310
             return resp.status, resp.read(65536)
@@ -100,7 +102,7 @@ def activate(key: str, machine: str | None = None, post: Poster | None = None) -
     try:
         code, raw = (post or _post)(f"{buildinfo.SHOP}/api/license.php", body)
     except (OSError, urllib.error.URLError):
-        return Result(False, "Couldn't reach codestore.lt. Check your internet connection.", False)
+        return Result(False, OFFLINE, False)
     try:
         data = json.loads(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
@@ -124,3 +126,50 @@ def grace_left(first_start: str, today: date | None = None) -> int:
     except (TypeError, ValueError):
         return GRACE_DAYS
     return max(0, GRACE_DAYS - (today - start).days)
+
+
+@dataclass(frozen=True)
+class Trial:
+    days_left: int
+    reachable: bool = True
+
+
+def trial(
+    machine: str | None = None,
+    post: Poster | None = None,
+    first_start: str = "",
+    today: date | None = None,
+) -> Trial:
+    """Free trial days left on this PC. Counted by codestore.lt, so reinstalling
+    doesn't restart it; if the shop can't be reached, counted from the first start."""
+    body = json.dumps({"machine": machine or machine_id()}).encode()
+    try:
+        code, raw = (post or _post)(f"{buildinfo.SHOP}/api/trial.php", body)
+        data = json.loads(raw.decode("utf-8"))
+        if code == 200 and isinstance(data, dict) and "days_left" in data:
+            return Trial(max(0, min(TRIAL_DAYS, int(data["days_left"]))))
+    except (OSError, urllib.error.URLError, ValueError, UnicodeDecodeError, TypeError):
+        pass
+    return Trial(grace_left(first_start, today), reachable=False)
+
+
+def admin(owner_key: str, action: str, post=None, **fields) -> dict:
+    """Owner tools at codestore.lt (needs the owner licence key)."""
+    body = json.dumps({"action": action, **fields}).encode()
+    try:
+        if post:
+            code, raw = post(f"{buildinfo.SHOP}/api/admin.php", body)
+        else:
+            code, raw = _post(f"{buildinfo.SHOP}/api/admin.php", body, normalize(owner_key))
+        data = json.loads(raw.decode("utf-8"))
+    except (OSError, urllib.error.URLError, ValueError, UnicodeDecodeError):
+        return {
+            "ok": False,
+            "message": "Couldn't reach codestore.lt. Check your internet connection.",
+        }
+    if not isinstance(data, dict):
+        return {"ok": False, "message": "Unexpected answer from codestore.lt."}
+    if code == 403:
+        data.setdefault("message", "This needs your owner licence key.")
+    data.setdefault("ok", code == 200)
+    return data

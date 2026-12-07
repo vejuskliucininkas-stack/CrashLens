@@ -51,8 +51,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0  # the installed copy has been started; this one closes
         if license.needs_licence(update.can_self_update(), args.demo):
             close_splash()
-            if not ensure_licence(settings, env.settings_path):
-                return 0  # no licence: CrashLens doesn't open
+            mode = ensure_licence(settings, env.settings_path)
+            if not mode:
+                return 0  # no licence and the trial is over (or they chose Quit)
+            settings.licence_mode = mode
         window = MainWindow(env, settings)
     except Exception as exc:  # show the problem instead of closing silently
         close_splash()
