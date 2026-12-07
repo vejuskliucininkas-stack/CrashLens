@@ -10,7 +10,7 @@ name: Build (Dev edition)
 on:
   push:
     branches: [main]
-    paths-ignore: ["site/**", "server/**", "docs/**", "review/**", "*.md"]
+    paths-ignore: ["site/**", "server/**", "android/**", ".github/workflows/android.yml", "docs/**", "review/**", "*.md"]
   workflow_dispatch:
 
 permissions:

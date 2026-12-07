@@ -1,0 +1,23 @@
+plugins { id "com.android.application" }
+
+// versionCode comes from CI (run number) so every build is newer than the last.
+def code = (System.getenv("APP_VERSION_CODE") ?: "1") as Integer
+
+android {
+    namespace "lt.codestore.dev"
+    compileSdk 34
+    defaultConfig {
+        applicationId "lt.codestore.dev"
+        minSdk 24
+        targetSdk 34
+        versionCode code
+        versionName "1." + code
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
