@@ -8,7 +8,7 @@ if (!config()) {
     exit;
 }
 try {
-    $session = create_checkout();
+    $session = create_checkout((string) ($_GET['m'] ?? ''));
     header('Location: ' . $session['url'], true, 303);
 } catch (Throwable $e) {
     error_log('buy.php: ' . $e->getMessage());

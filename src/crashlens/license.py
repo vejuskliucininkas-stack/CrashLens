@@ -132,6 +132,12 @@ def grace_left(first_start: str, today: date | None = None) -> int:
 class Trial:
     days_left: int
     reachable: bool = True
+    key: str = ""  # set when this PC already bought the full version (from inside the app)
+
+
+def buy_url(machine: str | None = None) -> str:
+    """The buy page, carrying this PC's anonymous id so the purchase unlocks it by itself."""
+    return f"{BUY_URL}?m={machine or machine_id()}"
 
 
 def trial(
@@ -147,7 +153,8 @@ def trial(
         code, raw = (post or _post)(f"{buildinfo.SHOP}/api/trial.php", body)
         data = json.loads(raw.decode("utf-8"))
         if code == 200 and isinstance(data, dict) and "days_left" in data:
-            return Trial(max(0, min(TRIAL_DAYS, int(data["days_left"]))))
+            days = max(0, min(TRIAL_DAYS, int(data["days_left"])))
+            return Trial(days, key=normalize(str(data.get("key", ""))))
     except (OSError, urllib.error.URLError, ValueError, UnicodeDecodeError, TypeError):
         pass
     return Trial(grace_left(first_start, today), reachable=False)

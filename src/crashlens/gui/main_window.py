@@ -78,6 +78,7 @@ from crashlens.gui.workers import (
     RepairWorker,
     ReportsWorker,
     ScanWorker,
+    TrialCheckWorker,
     UpdateCheckWorker,
     UpdateDownloadWorker,
 )
@@ -498,7 +499,7 @@ class MainWindow(QMainWindow):
         self.trial_banner = self._banner("")
         self.trial_text = self.trial_banner.layout().itemAt(0).widget()
         trial_buy = button("Buy – 3,99 €", "Primary")
-        trial_buy.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(licence_urls()[0])))
+        trial_buy.clicked.connect(self.buy_full_version)
         self.trial_banner.layout().addWidget(trial_buy)
         trial_key = button("Enter key")
         trial_key.clicked.connect(self.change_licence)
@@ -1991,6 +1992,43 @@ class MainWindow(QMainWindow):
                 self._toast = None
 
     # ================================================================== updates
+
+    def buy_full_version(self) -> None:
+        """Open the buy page; then watch for the payment and unlock by itself."""
+        from crashlens import license
+
+        QDesktopServices.openUrl(QUrl(license.buy_url()))
+        self._paid_checks = 0
+        if not hasattr(self, "_paid_timer"):
+            self._paid_timer = QTimer(self)
+            self._paid_timer.timeout.connect(self._check_paid)
+        self._paid_timer.start(10_000)
+        self.notify("Pay in the browser - CrashLens unlocks itself when the payment arrives.")
+
+    def _check_paid(self) -> None:
+        self._paid_checks += 1
+        if self._paid_checks > 90:  # 15 minutes
+            self._paid_timer.stop()
+            return
+        if getattr(self, "_paid_busy", False):
+            return
+        self._paid_busy = True
+        worker = TrialCheckWorker(self.settings.first_start)
+        worker.finished.connect(self._on_paid_checked)
+        worker.failed.connect(lambda _m: setattr(self, "_paid_busy", False))
+        self._start(worker)
+
+    @Slot(object)
+    def _on_paid_checked(self, trial) -> None:
+        from crashlens.gui.licence_dialog import unlock
+
+        self._paid_busy = False
+        if trial.key:
+            self._paid_timer.stop()
+            unlock(self.settings, self.env.settings_path, trial.key)
+            self.licence_label.setText(self._licence_text())
+            self._refresh_trial_banner()
+            self.notify("<b>Thank you!</b> CrashLens is now the full version.")
 
     def _refresh_trial_banner(self) -> None:
         mode = getattr(self.settings, "licence_mode", "full")

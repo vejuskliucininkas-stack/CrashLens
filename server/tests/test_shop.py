@@ -44,6 +44,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     """Pretend Stripe API and GitHub releases."""
 
     sessions: dict = {}
+    machines: dict = {}
     dispatched: list = []
     paid = True
 
@@ -75,6 +76,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
             assert self.headers.get("Authorization", "").startswith("Basic ")
             sid = f"cs_test_{len(Fake.sessions):04d}abcdefghij"
             Fake.sessions[sid] = form
+            Fake.machines[sid] = form.get("metadata[machine]", [""])[0]
             return self.send(200, {"id": sid, "url": f"https://checkout.stripe.test/{sid}"})
         self.send(404, {"error": {"message": "nope"}})
 
@@ -92,6 +94,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
                     "customer_details": {"email": "buyer@example.com"},
                     "amount_total": 399,
                     "currency": "eur",
+                    "metadata": {"machine": Fake.machines.get(sid, "")},
                 },
             )
         if path == "/v1/checkout/sessions":
@@ -141,6 +144,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def shop(tmp_path):
     Fake.sessions = {}
+    Fake.machines = {}
     Fake.dispatched = []
     Fake.paid = True
     fake_port = free_port()
@@ -444,3 +448,16 @@ def test_phone_admin_app_is_served(shop):
     assert code == 200 and b"Owner sign in" in body and b"noindex" in body
     code, _, body = get(shop["url"] + "/admin/manifest.webmanifest")
     assert code == 200 and json.loads(body)["start_url"] == "/admin/"
+
+
+def test_buying_from_inside_the_app_unlocks_that_pc_by_itself(shop):
+    # before buying: trial, no key
+    assert "key" not in post_json(shop, "/api/trial.php", {"machine": "my-pc-123"})[1]
+    code, headers, _ = get(shop["url"] + "/buy.php?m=my-pc-123")
+    sid = headers["Location"].rsplit("/", 1)[1]
+    code, _, body = get(shop["url"] + f"/success.php?session_id={sid}")
+    key = body.decode().split('id="key">', 1)[1].split("<", 1)[0]
+    # the app asks again and gets its key - no typing
+    ans = post_json(shop, "/api/trial.php", {"machine": "my-pc-123"})[1]
+    assert ans["key"] == key
+    assert "key" not in post_json(shop, "/api/trial.php", {"machine": "other-pc"})[1]

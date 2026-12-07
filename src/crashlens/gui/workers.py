@@ -251,3 +251,27 @@ class ReportsWorker(QObject):
             return
         _go_home(self)
         self.finished.emit(reports)
+
+
+class TrialCheckWorker(QObject):
+    """Asks codestore.lt whether this PC has bought the full version yet."""
+
+    finished = Signal(object)  # license.Trial
+    failed = Signal(str)
+
+    def __init__(self, first_start: str) -> None:
+        super().__init__()
+        self.first_start = first_start
+
+    @Slot()
+    def run(self) -> None:
+        from crashlens import license
+
+        try:
+            result = license.trial(first_start=self.first_start)
+        except Exception as exc:
+            _go_home(self)
+            self.failed.emit(type(exc).__name__)
+            return
+        _go_home(self)
+        self.finished.emit(result)

@@ -18,4 +18,9 @@ if ($started === '') {
     json_out(['error' => 'This PC could not be identified.'], 400);
     exit;
 }
-json_out(['days_left' => $left, 'started' => $started, 'trial_days' => TRIAL_DAYS]);
+$out = ['days_left' => $left, 'started' => $started, 'trial_days' => TRIAL_DAYS];
+$key = key_for_machine($machine);
+if ($key !== '') {
+    $out['key'] = $key; // bought from this PC: the app unlocks itself
+}
+json_out($out);

@@ -321,7 +321,28 @@ function issue_license(array $session): array
         }
     }
     $st->execute([$sid]);
-    return $st->fetch();
+    $row = $st->fetch();
+    // Bought from inside the app: unlock that PC straight away (no key typing).
+    $machine = clean_machine((string) ($session['metadata']['machine'] ?? ''));
+    if ($row && $machine !== '') {
+        $pdo->prepare('INSERT OR IGNORE INTO machines (key, machine, first_seen, last_seen) VALUES (?, ?, ?, ?)')
+            ->execute([$row['key'], $machine, now(), now()]);
+    }
+    return $row;
+}
+
+/** The active licence key already linked to this PC (bought from the app), or ''. */
+function key_for_machine(string $machine): string
+{
+    $machine = clean_machine($machine);
+    if ($machine === '') {
+        return '';
+    }
+    $st = db()->prepare('SELECT m.key FROM machines m JOIN licenses l ON l.key = m.key
+        WHERE m.machine = ? AND l.revoked = 0 ORDER BY m.first_seen DESC LIMIT 1');
+    $st->execute([$machine]);
+    $row = $st->fetch();
+    return $row ? (string) $row['key'] : '';
 }
 
 // ------------------------------------------------------------------ Stripe
@@ -356,7 +377,7 @@ function stripe(string $method, string $path, array $params = []): array
     return $data;
 }
 
-function create_checkout(): array
+function create_checkout(string $machine = ''): array
 {
     return stripe('POST', '/v1/checkout/sessions', [
         'mode' => 'payment',
@@ -375,7 +396,7 @@ function create_checkout(): array
         'cancel_url' => site_url('/') . '#apps',
         'invoice_creation' => ['enabled' => 'true'],
         'allow_promotion_codes' => 'true',
-        'metadata' => ['product' => 'crashlens'],
+        'metadata' => ['product' => 'crashlens', 'machine' => clean_machine($machine)],
     ]);
 }
 

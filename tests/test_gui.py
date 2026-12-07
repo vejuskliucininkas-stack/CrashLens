@@ -673,3 +673,53 @@ def test_owner_publishes_from_dev(window, monkeypatch):
 
 def test_settings_shows_licence(window):
     assert "Licence:" in window.licence_label.text()
+
+
+def test_bought_in_app_unlocks_without_asking(qtbot, tmp_path):
+    from crashlens import license, update
+    from crashlens.core.settings import Settings
+    from crashlens.gui.licence_dialog import ensure_licence
+
+    s = Settings()
+    paid = lambda: license.Trial(5, key="CL-ABCD-EFGH-JKLM-NPQR")  # noqa: E731
+    assert (
+        ensure_licence(s, tmp_path / "s.json", ask=lambda d: pytest.fail("asked"), check_trial=paid)
+        == "full"
+    )
+    assert Settings.load(tmp_path / "s.json").license_ok
+    update.set_license_key("")
+
+
+def test_ive_paid_button(qtbot, tmp_path, monkeypatch):
+    from crashlens import license, update
+    from crashlens.core.settings import Settings
+    from crashlens.gui import licence_dialog
+
+    opened = []
+    monkeypatch.setattr(licence_dialog.QDesktopServices, "openUrl", lambda u: opened.append(u))
+    d = licence_dialog.LicenceDialog(Settings(), tmp_path / "s.json", trial_days=3)
+    qtbot.addWidget(d)
+    d._buy()
+    assert "buy.php?m=" in opened[0].toString() and not d.paid_button.isHidden()
+    assert not d.check_paid(lambda: license.Trial(3))  # not paid yet
+    assert "hasn't arrived" in d.status.text()
+    assert d.check_paid(lambda: license.Trial(3, key="CL-ABCD-EFGH-JKLM-NPQR"))
+    assert d.outcome == "full"
+    update.set_license_key("")
+
+
+def test_window_watches_for_payment(window, monkeypatch):
+    from crashlens import license
+    from crashlens.gui import main_window as mw
+
+    monkeypatch.setattr(mw.QDesktopServices, "openUrl", lambda u: None)
+    window.settings.licence_mode = "trial"
+    window.settings.trial_days_left = 4
+    window._refresh_trial_banner()
+    window.buy_full_version()
+    assert window._paid_timer.isActive()
+    window._on_paid_checked(license.Trial(4, key="CL-ABCD-EFGH-JKLM-NPQR"))
+    assert not window._paid_timer.isActive()
+    assert window.settings.license_ok and not window.trial_banner.isVisibleTo(window)
+    license_update = __import__("crashlens.update", fromlist=["x"])
+    license_update.set_license_key("")

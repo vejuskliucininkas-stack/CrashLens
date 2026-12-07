@@ -90,8 +90,12 @@ class LicenceDialog(QDialog):
         self.activate_button.clicked.connect(self.try_activate)
         row.addWidget(self.activate_button)
         buy = button("Buy full version – 3,99 €")
-        buy.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(license.BUY_URL)))
+        buy.clicked.connect(self._buy)
         row.addWidget(buy)
+        self.paid_button = button("I've paid – unlock")
+        self.paid_button.setVisible(False)
+        self.paid_button.clicked.connect(self.check_paid)
+        row.addWidget(self.paid_button)
         row.addStretch(1)
         lay.addLayout(row)
 
@@ -111,6 +115,29 @@ class LicenceDialog(QDialog):
         self.status.setStyleSheet("color: #dc2626;")
         self.status.setVisible(True)
 
+    def _buy(self) -> None:
+        QDesktopServices.openUrl(QUrl(license.buy_url()))
+        self.paid_button.setVisible(True)
+        self.status.setText(
+            "Pay in the browser, then come back and press \u201cI've paid\u201d. "
+            "No key to type - this PC unlocks by itself."
+        )
+        self.status.setStyleSheet("")
+        self.status.setVisible(True)
+
+    def check_paid(self, trial_check=None) -> bool:
+        t = (trial_check or (lambda: license.trial(first_start=self.settings.first_start)))()
+        if t.key:
+            unlock(self.settings, self.settings_path, t.key)
+            self.outcome = FULL
+            self.accept()
+            return True
+        self._say(
+            "The payment hasn't arrived yet. Wait a moment and try again"
+            + ("." if t.reachable else " (codestore.lt couldn't be reached).")
+        )
+        return False
+
     def _continue_trial(self) -> None:
         self.outcome = TRIAL
         self.accept()
@@ -124,14 +151,20 @@ class LicenceDialog(QDialog):
             QGuiApplication.restoreOverrideCursor()
             self.activate_button.setEnabled(True)
         if result.ok:
-            self.settings.license_key = license.normalize(self.key.text())
-            self.settings.license_ok = True
-            self.settings.save(self.settings_path)
-            update.set_license_key(self.settings.license_key)
+            unlock(self.settings, self.settings_path, self.key.text())
             self.outcome = FULL
             self.accept()
             return
         self._say(result.message)
+
+
+def unlock(settings, settings_path, key: str) -> None:
+    """Make this copy the full version (same app, no download)."""
+    settings.license_key = license.normalize(key)
+    settings.license_ok = True
+    settings.licence_mode = FULL
+    settings.save(settings_path)
+    update.set_license_key(settings.license_key)
 
 
 def ensure_licence(settings, settings_path, activate=None, ask=None, check_trial=None) -> str:
@@ -143,6 +176,9 @@ def ensure_licence(settings, settings_path, activate=None, ask=None, check_trial
     if settings.license_ok and license.normalize(settings.license_key):
         return FULL
     t = (check_trial or (lambda: license.trial(first_start=settings.first_start)))()
+    if t.key:  # bought from inside the app on this PC: unlock without asking
+        unlock(settings, settings_path, t.key)
+        return FULL
     settings.trial_days_left = t.days_left
     today = date.today().isoformat()
     # During the trial the screen shows once a day; the Home page has a banner too.
