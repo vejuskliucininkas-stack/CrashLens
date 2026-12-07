@@ -40,6 +40,10 @@ switch ((string) ($in['action'] ?? '')) {
     case 'stats':
         json_out(['ok' => true] + stats());
         break;
+    case 'versions':
+        $pick = fn ($v) => $v ? ['build' => $v['build'] ?? null, 'version' => $v['version'] ?? null, 'notes' => $v['notes'] ?? ''] : null;
+        json_out(['ok' => true, 'dev' => $pick(version_info('dev')), 'stable' => $pick(version_info('stable'))]);
+        break;
     case 'grant':
         $lic = grant_license((string) ($in['email'] ?? ''), (string) ($in['note'] ?? ''));
         json_out(['ok' => true, 'key' => $lic['key'], 'emailed' => (string) $lic['email'] !== '']);

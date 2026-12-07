@@ -88,7 +88,12 @@ a{color:var(--text)}
 
     <section class="card">
       <h2>Publish update to everyone</h2>
-      <p>Gives the newest Dev build to all CrashLens users.</p>
+      <p>Gives the newest Dev build to all CrashLens users. Their apps update by themselves.</p>
+      <div class="tiles" style="margin-bottom:12px">
+        <div class="tile"><span>Your Dev build</span><b id="devBuild">–</b></div>
+        <div class="tile"><span>Everyone has</span><b id="stableBuild">–</b></div>
+      </div>
+      <div class="msg" id="verMsg"></div>
       <textarea id="notes" placeholder="What's new (people see this)">Improvements and fixes.</textarea>
       <button class="main" id="publish">Publish to everyone</button>
       <div class="msg" id="pubMsg"></div>
@@ -163,10 +168,22 @@ a{color:var(--text)}
           <button data-key="${esc(l.key)}" data-on="${l.revoked == 1 ? 0 : 1}">${l.revoked == 1 ? "Switch on" : "Switch off"}</button>
         </div>`).join("") || "<p>No licences yet.</p>";
       showApp(true);
+      versions();
     } catch (e) {
       if (e.auth) { store.set(""); showApp(false); say($("loginMsg"), "That key isn't an owner key."); }
       else { showApp(true); }
     }
+  }
+
+  async function versions() {
+    try {
+      const v = await call("versions");
+      const b = (x) => (x && x.build ? "#" + x.build : "–");
+      $("devBuild").textContent = b(v.dev);
+      $("stableBuild").textContent = b(v.stable);
+      const waiting = v.dev && v.stable && v.dev.build && v.dev.build !== v.stable.build;
+      say($("verMsg"), waiting ? "A new Dev build is waiting. Publish it when you're happy with it." : (v.dev ? "Everyone has your newest build." : ""), true);
+    } catch (e) {}
   }
 
   $("signIn").onclick = async () => {
@@ -191,13 +208,16 @@ a{color:var(--text)}
     } catch (e) { say($("giftMsg"), e.message); }
     $("gift").disabled = false;
   };
+  const app = window.CodeStoreApp;
   $("copyKey").onclick = async () => {
+    if (app) return app.copy($("giftKey").textContent);
     try { await navigator.clipboard.writeText($("giftKey").textContent); say($("giftMsg"), "Copied.", true); }
     catch (e) { say($("giftMsg"), "Hold the key to copy it."); }
   };
   $("shareKey").onclick = async () => {
     const text = `CrashLens is yours, free! Download it from https://codestore.lt and enter this key: ${$("giftKey").textContent}`;
-    if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
+    if (app) app.share(text);
+    else if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
     else { try { await navigator.clipboard.writeText(text); say($("giftMsg"), "Message copied - paste it to them.", true); } catch (e) {} }
   };
 
