@@ -85,6 +85,22 @@ private Google Sheet "CrashLens feedback (Atsakymai)". The **Dev** edition has a
 address is in `src/crashlens/feedback_config.py` (a form address is meant to be
 public: it only lets people fill the form in). Tests never send real reports.
 
+## Selling CrashLens (codestore.lt)
+
+- **Free trial:** the public CrashLens.exe runs with every feature for 7 days
+  (counted per PC on codestore.lt, so reinstalling doesn't restart it).
+- **Full version, 3,99 € once:** "Buy" on codestore.lt opens Stripe Checkout. The
+  thank-you page and an email give a licence key (works on up to 3 PCs). Entering
+  it in the trial app makes it the full version - nothing new to download.
+- **Lost key:** codestore.lt/recover.php emails it again. Refunds switch the key off.
+- **Owner tools** (owner licence key): in the Dev app's Developer page, and on the
+  phone at **codestore.lt/admin** (add it to the home screen): sales, trials, give
+  free licences, switch licences off/on, publish an update to everyone.
+- **Server:** `server/public` (PHP) is deployed to Hostinger with the site. Secrets
+  (Stripe keys, GitHub tokens, owner keys) live only in
+  `codestore-private/config.php` on the server, outside public_html. Tests:
+  `pytest server/tests` (real PHP, pretend Stripe).
+
 ## Two editions: Dev and public
 
 | | **CrashLens Dev** (for testing) | **CrashLens** (for everyone) |

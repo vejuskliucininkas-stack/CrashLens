@@ -437,3 +437,10 @@ def test_owner_publishes_to_everyone(shop):
     )
     assert code == 200 and ans["ok"]
     assert Fake.dispatched == [{"ref": "main", "inputs": {"notes": "Faster scans"}}]
+
+
+def test_phone_admin_app_is_served(shop):
+    code, _, body = get(shop["url"] + "/admin/index.html")
+    assert code == 200 and b"Owner sign in" in body and b"noindex" in body
+    code, _, body = get(shop["url"] + "/admin/manifest.webmanifest")
+    assert code == 200 and json.loads(body)["start_url"] == "/admin/"

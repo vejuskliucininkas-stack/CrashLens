@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>CodeStore Dev</title>
+<meta name="theme-color" content="#06070d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CodeStore Dev">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06070d;--panel:#0d0f1c;--line:rgba(255,255,255,.09);--text:#eef0ff;--muted:#9aa0c3;--red:#ff3b5c;--green:#22e58a;--blue:#3b82ff;--rgb:linear-gradient(90deg,#ff3b5c,#22e58a 50%,#3b82ff)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{width:min(560px,100% - 28px);margin:0 auto;padding:18px 0 60px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+header img{width:34px;height:34px}
+header b{font-weight:800;font-size:21px;letter-spacing:-.02em}
+.dev{margin-left:auto;font-size:12px;font-weight:700;color:#06070d;background:#f59e0b;padding:3px 9px;border-radius:999px}
+h1{font-weight:800;font-size:28px;line-height:1.1;letter-spacing:-.03em;margin:4px 0 10px}
+h2{font-weight:800;font-size:19px;margin:0 0 10px}
+p{color:var(--muted);margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.tile span{display:block;font-size:13px;color:var(--muted)}
+.tile b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em}
+.tile.money{grid-column:1/-1;background:linear-gradient(var(--panel),var(--panel)) padding-box,var(--rgb) border-box;border:1px solid transparent}
+input,textarea{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:var(--bg);color:#fff;margin:0 0 10px}
+textarea{min-height:70px;resize:vertical}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;padding:12px 18px;border-radius:12px;border:1px solid var(--line);background:#161a2e;color:var(--text);cursor:pointer;text-decoration:none}
+button.main{border:0;color:#06070d;background:var(--rgb)}
+button:disabled{opacity:.5}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.key{font-size:21px;font-weight:800;letter-spacing:.05em;text-align:center;padding:14px;border-radius:12px;background:var(--bg);border:1px dashed rgba(255,255,255,.25);margin:10px 0;user-select:all;word-break:break-all}
+.msg{font-size:15px;margin-top:8px;min-height:1em}
+.msg.bad{color:#ff8aa0}.msg.good{color:#7cf2bb}
+.lic{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-top:1px solid var(--line)}
+.lic:first-child{border-top:0}
+.lic code{font-family:inherit;font-weight:700;letter-spacing:.03em}
+.lic small{color:var(--muted);grid-column:1}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;align-self:start}
+.tag.paid{background:rgba(34,229,138,.15);color:#7cf2bb}.tag.free{background:rgba(59,130,255,.15);color:#93b8ff}.tag.off{background:rgba(255,59,92,.15);color:#ff8aa0}
+.lic button{grid-column:2;grid-row:2 / span 2;padding:6px 10px;font-size:14px}
+.hidden{display:none!important}
+footer{color:#6f75a0;font-size:13px;text-align:center;margin-top:24px}
+a{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="/assets/logo.svg" alt=""><b>codestore</b><span class="dev">DEV</span></header>
+
+  <section id="login" class="card hidden">
+    <h1>Owner sign in</h1>
+    <p>Enter your owner licence key. It stays on this phone only.</p>
+    <input id="ownerKey" placeholder="CL-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="main" id="signIn">Sign in</button>
+    <div class="msg bad" id="loginMsg"></div>
+  </section>
+
+  <main id="app" class="hidden">
+    <div class="tiles">
+      <div class="tile money"><span>Money earned</span><b id="revenue">–</b></div>
+      <div class="tile"><span>Sold</span><b id="paid">–</b></div>
+      <div class="tile"><span>Given free</span><b id="free">–</b></div>
+      <div class="tile"><span>Trials (all)</span><b id="trials">–</b></div>
+      <div class="tile"><span>Trials this week</span><b id="trials7">–</b></div>
+    </div>
+
+    <section class="card">
+      <h2>Give CrashLens for free</h2>
+      <p>Creates a full licence. They paste the key into their trial app.</p>
+      <input id="giftEmail" type="email" placeholder="Their email (optional)">
+      <input id="giftNote" placeholder="Note for you, e.g. their name (optional)">
+      <button class="main" id="gift">Create free licence</button>
+      <div id="giftOut" class="hidden">
+        <div class="key" id="giftKey"></div>
+        <div class="row"><button id="copyKey">Copy</button><button id="shareKey">Send…</button></div>
+      </div>
+      <div class="msg" id="giftMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Publish update to everyone</h2>
+      <p>Gives the newest Dev build to all CrashLens users.</p>
+      <textarea id="notes" placeholder="What's new (people see this)">Improvements and fixes.</textarea>
+      <button class="main" id="publish">Publish to everyone</button>
+      <div class="msg" id="pubMsg"></div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Licences</h2><button id="refresh">Refresh</button></div>
+      <div id="list" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card">
+      <h2>More</h2>
+      <div class="row">
+        <a class="btn" href="https://docs.google.com/spreadsheets/d/1JZCxUjhQGqXt8syNrTooczfiJtwzui49Vu-UmNPrhsA/edit" target="_blank" rel="noopener">Reports from people</a>
+        <a class="btn" href="https://dashboard.stripe.com/payments" target="_blank" rel="noopener">Stripe payments</a>
+        <a class="btn" href="/" target="_blank">Website</a>
+        <button id="signOut">Sign out</button>
+      </div>
+    </section>
+  </main>
+  <footer>built by plytasuja</footer>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get() { try { return localStorage.getItem("cs-owner") || ""; } catch (e) { return mem; } },
+    set(v) { mem = v; try { v ? localStorage.setItem("cs-owner", v) : localStorage.removeItem("cs-owner"); } catch (e) {} },
+  };
+  let mem = "";
+  const tidy = (k) => {
+    const raw = (k || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^CL/, "");
+    return raw.length === 16 ? "CL-" + raw.match(/.{4}/g).join("-") : "";
+  };
+  const say = (el, text, good) => { el.textContent = text || ""; el.className = "msg " + (good ? "good" : "bad"); };
+
+  async function call(action, fields = {}) {
+    const res = await fetch("/api/admin.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-License-Key": store.get() },
+      body: JSON.stringify({ action, ...fields }),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (res.status === 403) throw Object.assign(new Error("Owner key needed."), { auth: true });
+    if (!res.ok && !data.message) throw new Error("Server error " + res.status);
+    return data;
+  }
+
+  function showApp(on) {
+    $("login").classList.toggle("hidden", on);
+    $("app").classList.toggle("hidden", !on);
+  }
+
+  const euro = (n) => new Intl.NumberFormat("lt-LT", { style: "currency", currency: "EUR" }).format(n || 0);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  async function load() {
+    try {
+      const st = await call("stats");
+      $("revenue").textContent = euro(st.revenue_eur);
+      $("paid").textContent = st.paid;
+      $("free").textContent = st.free;
+      $("trials").textContent = st.trials;
+      $("trials7").textContent = st.trials_7d;
+      $("list").innerHTML = (st.licences || []).map((l) => `
+        <div class="lic">
+          <code>${esc(l.key)}</code>
+          <span class="tag ${l.revoked == 1 ? "off" : esc(l.kind)}">${l.revoked == 1 ? "off" : (l.kind === "free" ? "free" : "paid")}</span>
+          <small>${esc(l.email || "no email")}${l.note ? " · " + esc(l.note) : ""}</small>
+          <small>${esc((l.created || "").slice(0, 16))}</small>
+          <button data-key="${esc(l.key)}" data-on="${l.revoked == 1 ? 0 : 1}">${l.revoked == 1 ? "Switch on" : "Switch off"}</button>
+        </div>`).join("") || "<p>No licences yet.</p>";
+      showApp(true);
+    } catch (e) {
+      if (e.auth) { store.set(""); showApp(false); say($("loginMsg"), "That key isn't an owner key."); }
+      else { showApp(true); }
+    }
+  }
+
+  $("signIn").onclick = async () => {
+    const k = tidy($("ownerKey").value);
+    if (!k) return say($("loginMsg"), "That doesn't look like a licence key.");
+    store.set(k);
+    await load();
+  };
+  $("signOut").onclick = () => { store.set(""); showApp(false); };
+  $("refresh").onclick = load;
+
+  $("gift").onclick = async () => {
+    $("gift").disabled = true;
+    try {
+      const a = await call("grant", { email: $("giftEmail").value.trim(), note: $("giftNote").value.trim() });
+      if (!a.ok) throw new Error(a.message || "Didn't work.");
+      $("giftKey").textContent = a.key;
+      $("giftOut").classList.remove("hidden");
+      say($("giftMsg"), a.emailed ? "Created and emailed to them." : "Created. Copy or send it to them.", true);
+      $("giftEmail").value = ""; $("giftNote").value = "";
+      load();
+    } catch (e) { say($("giftMsg"), e.message); }
+    $("gift").disabled = false;
+  };
+  $("copyKey").onclick = async () => {
+    try { await navigator.clipboard.writeText($("giftKey").textContent); say($("giftMsg"), "Copied.", true); }
+    catch (e) { say($("giftMsg"), "Hold the key to copy it."); }
+  };
+  $("shareKey").onclick = async () => {
+    const text = `CrashLens is yours, free! Download it from https://codestore.lt and enter this key: ${$("giftKey").textContent}`;
+    if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} }
+    else { try { await navigator.clipboard.writeText(text); say($("giftMsg"), "Message copied - paste it to them.", true); } catch (e) {} }
+  };
+
+  $("publish").onclick = async () => {
+    if (!confirm("Give the newest Dev build to everyone?")) return;
+    $("publish").disabled = true;
+    try {
+      const a = await call("publish", { notes: $("notes").value.trim() || "Improvements and fixes." });
+      say($("pubMsg"), a.message || (a.ok ? "Publishing started." : "Didn't work."), a.ok);
+    } catch (e) { say($("pubMsg"), e.message); }
+    $("publish").disabled = false;
+  };
+
+  $("list").onclick = async (ev) => {
+    const b = ev.target.closest("button[data-key]");
+    if (!b) return;
+    const off = b.dataset.on === "1";
+    if (off && !confirm("Switch this licence off? It stops working.")) return;
+    try { await call(off ? "revoke" : "restore", { key: b.dataset.key }); } catch (e) {}
+    load();
+  };
+
+  if (store.get()) load(); else showApp(false);
+})();
+</script>
+</body>
+</html>
