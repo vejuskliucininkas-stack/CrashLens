@@ -333,6 +333,8 @@ class MainWindow(QMainWindow):
             )
             lay.addWidget(badge)
         lay.addWidget(label(f"    Version {VERSION_TEXT}", "Small", wrap=False))
+        credit = label("    built by plytasuja", "Small", wrap=False)
+        lay.addWidget(credit)
         return side
 
     def _paint_nav_icons(self) -> None:

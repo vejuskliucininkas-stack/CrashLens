@@ -502,7 +502,8 @@ function page(string $title, string $body, int $code = 200): void
         . '.btn{display:inline-flex;align-items:center;gap:10px;font:inherit;font-weight:700;text-decoration:none;padding:14px 24px;border-radius:14px;border:0;cursor:pointer;color:#06070d;background:linear-gradient(90deg,#ff3b5c,#22e58a 50%,#3b82ff)}'
         . '.link{color:#eef0ff}input{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:#06070d;color:#fff;margin:0 0 14px}'
         . '.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;text-decoration:none;color:#fff;margin-bottom:26px}</style></head><body><main class="box">'
-        . '<a class="logo" href="/"><img src="/assets/favicon.svg" width="28" height="28" alt="">codestore</a>' . $body . '</main></body></html>';
+        . '<a class="logo" href="/"><img src="/assets/logo.svg" width="30" height="30" alt="">codestore</a>' . $body . '</main>'
+        . '<span style="position:fixed;right:14px;bottom:10px;font-size:12px;color:rgba(238,240,255,.42)">built by plytasuja</span></body></html>';
 }
 
 function not_ready(): void

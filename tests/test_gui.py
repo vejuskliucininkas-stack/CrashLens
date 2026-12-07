@@ -535,3 +535,10 @@ def test_dev_uses_orange_everywhere(monkeypatch):
     blue = style.colors()["accent"]
     monkeypatch.setattr(buildinfo, "IS_DEV", True)
     assert style.colors()["accent"] != blue
+
+
+def test_credit_in_the_corner(window):
+    from PySide6.QtWidgets import QLabel
+
+    texts = [w.text().strip() for w in window.sidebar.findChildren(QLabel)]
+    assert "built by plytasuja" in texts
