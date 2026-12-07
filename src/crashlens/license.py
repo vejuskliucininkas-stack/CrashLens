@@ -9,10 +9,12 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -75,6 +77,43 @@ class Result:
     ok: bool
     message: str
     reachable: bool = True  # False: couldn't ask the shop (network problem)
+    token: str = ""  # signed by codestore.lt; proves the licence on this PC
+
+
+# ------------------------------------------------------------------ signed answers
+
+
+def _b64url(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def read_token(
+    token: str, kind: str, machine: str, public_key: str | None = None, now: float | None = None
+) -> dict | None:
+    """The payload of a token signed by codestore.lt, or None if it is fake,
+    for another PC, of another kind or expired."""
+    key_b64 = buildinfo.SIGNING_KEY if public_key is None else public_key
+    if not key_b64 or not token or token.count(".") != 1:
+        return None
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        body, sig = token.split(".")
+        payload = _b64url(body)
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(key_b64)).verify(_b64url(sig), payload)
+        data = json.loads(payload.decode("utf-8"))
+    except (ImportError, InvalidSignature, ValueError, TypeError, UnicodeDecodeError):
+        return None
+    if not isinstance(data, dict) or data.get("t") != kind or data.get("machine") != machine:
+        return None
+    if float(data.get("exp", 0)) < (now if now is not None else time.time()):
+        return None
+    return data
+
+
+def signing_enabled() -> bool:
+    return bool(buildinfo.SIGNING_KEY)
 
 
 Poster = Callable[[str, bytes], tuple[int, bytes]]
@@ -110,7 +149,11 @@ def activate(key: str, machine: str | None = None, post: Poster | None = None) -
     if code >= 500 or not isinstance(data, dict):
         return Result(False, "The licence server is busy. Try again in a minute.", False)
     message = str(data.get("message") or ("Activated." if code == 200 else "Not accepted."))[:300]
-    return Result(bool(data.get("ok")) and code == 200, message)
+    ok = bool(data.get("ok")) and code == 200
+    token = str(data.get("token", ""))
+    if ok and signing_enabled() and not read_token(token, "licence", machine or machine_id()):
+        return Result(False, "The licence answer couldn't be verified. Try again later.", False)
+    return Result(ok, message, token=token)
 
 
 def needs_licence(frozen_edition: bool, demo: bool) -> bool:
@@ -133,6 +176,8 @@ class Trial:
     days_left: int
     reachable: bool = True
     key: str = ""  # set when this PC already bought the full version (from inside the app)
+    token: str = ""  # signed trial answer (kept for offline use)
+    licence_token: str = ""  # signed licence answer when key is set
 
 
 def buy_url(machine: str | None = None) -> str:
@@ -140,24 +185,73 @@ def buy_url(machine: str | None = None) -> str:
     return f"{BUY_URL}?m={machine or machine_id()}"
 
 
+def days_until(until: str, today: date) -> int:
+    try:
+        end = datetime.strptime(until, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(TRIAL_DAYS, (end - today).days))
+
+
 def trial(
     machine: str | None = None,
     post: Poster | None = None,
     first_start: str = "",
     today: date | None = None,
+    saved_token: str = "",
 ) -> Trial:
     """Free trial days left on this PC. Counted by codestore.lt, so reinstalling
-    doesn't restart it; if the shop can't be reached, counted from the first start."""
-    body = json.dumps({"machine": machine or machine_id()}).encode()
+    doesn't restart it. Offline, a trial answer saved earlier (signed by the
+    server) is used; without one the trial needs the internet to start."""
+    machine = machine or machine_id()
+    today = today or date.today()
+    body = json.dumps({"machine": machine}).encode()
     try:
         code, raw = (post or _post)(f"{buildinfo.SHOP}/api/trial.php", body)
         data = json.loads(raw.decode("utf-8"))
         if code == 200 and isinstance(data, dict) and "days_left" in data:
-            days = max(0, min(TRIAL_DAYS, int(data["days_left"])))
-            return Trial(days, key=normalize(str(data.get("key", ""))))
+            token = str(data.get("token", ""))
+            key = normalize(str(data.get("key", "")))
+            lic_token = str(data.get("licence_token", ""))
+            if signing_enabled():
+                signed = read_token(token, "trial", machine)
+                if not signed:
+                    raise ValueError("unsigned trial answer")
+                days = days_until(str(signed.get("until", "")), today)
+                if key and not read_token(lic_token, "licence", machine):
+                    key, lic_token = "", ""
+            else:
+                days = max(0, min(TRIAL_DAYS, int(data["days_left"])))
+            return Trial(days, key=key, token=token, licence_token=lic_token)
     except (OSError, urllib.error.URLError, ValueError, UnicodeDecodeError, TypeError):
         pass
+    if signing_enabled():
+        signed = read_token(saved_token, "trial", machine)
+        days = days_until(str(signed.get("until", "")), today) if signed else 0
+        return Trial(days, reachable=False, token=saved_token if signed else "")
     return Trial(grace_left(first_start, today), reachable=False)
+
+
+def licence_valid(key: str, token: str, machine: str | None = None) -> bool:
+    """True when this copy may run as the full version. With signing on, only a
+    token signed by codestore.lt for this PC counts - editing settings won't do."""
+    if not normalize(key):
+        return False
+    if not signing_enabled():
+        return True
+    data = read_token(token, "licence", machine or machine_id())
+    return bool(data) and normalize(str(data.get("key", ""))) == normalize(key)
+
+
+def safe_today(last_seen: str, today: date | None = None) -> date:
+    """Today, but never earlier than a day already seen (turning the clock back
+    doesn't bring back trial days)."""
+    today = today or date.today()
+    try:
+        seen = datetime.strptime(last_seen, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return today
+    return max(today, seen)
 
 
 def admin(owner_key: str, action: str, post=None, **fields) -> dict:

@@ -7,6 +7,10 @@ if (!config()) {
     json_out(['error' => 'not ready'], 503);
     exit;
 }
+if (!rate_ok('update', 120)) {
+    too_many();
+    exit;
+}
 $channel = (string) ($_GET['channel'] ?? 'stable');
 $key = normalize_key($_SERVER['HTTP_X_LICENSE_KEY'] ?? '');
 if (!may_use_channel($key, $channel)) {

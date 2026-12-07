@@ -12,6 +12,7 @@ CHANNEL = "source"  # "stable" (CrashLens), "dev" (CrashLens Dev) or "source"
 BUILD = 0  # build number - higher is newer; compared when looking for updates
 COMMIT = ""
 NOTES = ""  # what changed in this build (the change description)
+SIGNING_KEY = ""  # codestore.lt public key (base64), built in so fake answers are refused
 
 # Written by packaging/build.py for each .exe; missing when running from source.
 with contextlib.suppress(ImportError):

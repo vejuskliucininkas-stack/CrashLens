@@ -7,8 +7,6 @@ into the full version - nothing new to download.
 
 from __future__ import annotations
 
-from datetime import date
-
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QVBoxLayout
@@ -49,6 +47,12 @@ class LicenceDialog(QDialog):
                 "full version for <b>3,99 €</b> and enter your key here - nothing new to "
                 "download, this app simply becomes the full version."
             )
+        elif offline and not settings.trial_token:
+            title = "Connect to the internet to start"
+            text = (
+                "The free trial starts online, so codestore.lt can count it. Connect to the "
+                "internet and open CrashLens again - or enter your key if you've bought it."
+            )
         else:
             title = "Your free trial has ended"
             text = (
@@ -58,7 +62,7 @@ class LicenceDialog(QDialog):
             )
         lay.addWidget(label(title, "H2"))
         lay.addWidget(label(text, "Muted"))
-        if offline and trial_days is not None:
+        if offline and trial_days:
             lay.addWidget(
                 label(
                     "codestore.lt couldn't be reached, so the trial is counted on this PC.", "Small"
@@ -128,7 +132,7 @@ class LicenceDialog(QDialog):
     def check_paid(self, trial_check=None) -> bool:
         t = (trial_check or (lambda: license.trial(first_start=self.settings.first_start)))()
         if t.key:
-            unlock(self.settings, self.settings_path, t.key)
+            unlock(self.settings, self.settings_path, t.key, t.licence_token)
             self.outcome = FULL
             self.accept()
             return True
@@ -151,38 +155,59 @@ class LicenceDialog(QDialog):
             QGuiApplication.restoreOverrideCursor()
             self.activate_button.setEnabled(True)
         if result.ok:
-            unlock(self.settings, self.settings_path, self.key.text())
+            unlock(self.settings, self.settings_path, self.key.text(), result.token)
             self.outcome = FULL
             self.accept()
             return
         self._say(result.message)
 
 
-def unlock(settings, settings_path, key: str) -> None:
+def unlock(settings, settings_path, key: str, token: str = "") -> None:
     """Make this copy the full version (same app, no download)."""
     settings.license_key = license.normalize(key)
+    settings.licence_token = token
     settings.license_ok = True
     settings.licence_mode = FULL
     settings.save(settings_path)
     update.set_license_key(settings.license_key)
 
 
-def ensure_licence(settings, settings_path, activate=None, ask=None, check_trial=None) -> str:
+def ensure_licence(
+    settings, settings_path, activate=None, ask=None, check_trial=None, valid=None
+) -> str:
     """'full', 'trial' (with settings.trial_days_left set) or '' (don't open CrashLens)."""
+    today = license.safe_today(settings.last_seen)
+    settings.last_seen = today.isoformat()
     if not settings.first_start:
-        settings.first_start = date.today().isoformat()
-        settings.save(settings_path)
+        settings.first_start = today.isoformat()
+    settings.save(settings_path)
     update.set_license_key(settings.license_key)
-    if settings.license_ok and license.normalize(settings.license_key):
+    is_valid = valid or license.licence_valid
+    if is_valid(settings.license_key, settings.licence_token):
         return FULL
-    t = (check_trial or (lambda: license.trial(first_start=settings.first_start)))()
+    if license.normalize(settings.license_key) and activate is None and valid is None:
+        # A key without a (fresh) signed licence: renew it quietly when online.
+        result = license.activate(settings.license_key)
+        if result.ok:
+            unlock(settings, settings_path, settings.license_key, result.token)
+            return FULL
+    t = (
+        check_trial
+        or (
+            lambda: license.trial(
+                first_start=settings.first_start, today=today, saved_token=settings.trial_token
+            )
+        )
+    )()
+    if t.token:
+        settings.trial_token = t.token
+        settings.save(settings_path)
     if t.key:  # bought from inside the app on this PC: unlock without asking
-        unlock(settings, settings_path, t.key)
+        unlock(settings, settings_path, t.key, t.licence_token)
         return FULL
     settings.trial_days_left = t.days_left
-    today = date.today().isoformat()
     # During the trial the screen shows once a day; the Home page has a banner too.
-    if t.days_left > 0 and settings.trial_seen == today and ask is None:
+    if t.days_left > 0 and settings.trial_seen == today.isoformat() and ask is None:
         return TRIAL
     dialog = LicenceDialog(
         settings, settings_path, activate=activate, trial_days=t.days_left, offline=not t.reachable
@@ -191,6 +216,6 @@ def ensure_licence(settings, settings_path, activate=None, ask=None, check_trial
     if not accepted:
         return ""
     if dialog.outcome == TRIAL:
-        settings.trial_seen = today
+        settings.trial_seen = today.isoformat()
         settings.save(settings_path)
     return dialog.outcome

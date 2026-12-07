@@ -7,6 +7,10 @@ if (!config()) {
     not_ready();
     exit;
 }
+if (!rate_ok('buy', 30)) {
+    too_many(false);
+    exit;
+}
 try {
     $session = create_checkout((string) ($_GET['m'] ?? ''));
     header('Location: ' . $session['url'], true, 303);

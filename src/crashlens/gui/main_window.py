@@ -2025,7 +2025,7 @@ class MainWindow(QMainWindow):
         self._paid_busy = False
         if trial.key:
             self._paid_timer.stop()
-            unlock(self.settings, self.env.settings_path, trial.key)
+            unlock(self.settings, self.env.settings_path, trial.key, trial.licence_token)
             self.licence_label.setText(self._licence_text())
             self._refresh_trial_banner()
             self.notify("<b>Thank you!</b> CrashLens is now the full version.")
@@ -2044,7 +2044,7 @@ class MainWindow(QMainWindow):
     def _licence_text(self) -> str:
         from crashlens import license
 
-        if license.normalize(self.settings.license_key) and self.settings.license_ok:
+        if license.licence_valid(self.settings.license_key, self.settings.licence_token):
             return f"Licence: {license.masked(self.settings.license_key)} (active)"
         if update.can_self_update():
             return "Licence: not activated"

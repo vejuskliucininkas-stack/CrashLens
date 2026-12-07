@@ -8,7 +8,20 @@ DirectoryIndex index.html index.php
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
-  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Frame-Options "DENY"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; object-src 'none'"
+</IfModule>
+
+# Block common attack paths and bad bots cheaply
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_URI} (wp-admin|wp-login|xmlrpc\.php|\.env|phpmyadmin|\.sql|\.bak) [NC]
+  RewriteRule ^ - [F,L]
+  RewriteCond %{HTTP_USER_AGENT} (sqlmap|nikto|masscan|nmap|zgrab|python-requests/2\.[0-9]+\.[0-9]+ \(scan\)) [NC]
+  RewriteRule ^ - [F,L]
 </IfModule>
 
 <IfModule mod_rewrite.c>

@@ -7,6 +7,10 @@ if (!config()) {
     not_ready();
     exit;
 }
+if (!rate_ok('success', 60)) {
+    too_many(false);
+    exit;
+}
 $sid = (string) ($_GET['session_id'] ?? '');
 if (!preg_match('/^cs_[A-Za-z0-9_]{10,200}$/', $sid)) {
     page('Not found', '<h1>Nothing to show here</h1><p>This page opens after paying for CrashLens.</p><p><a class="btn" href="/buy.php">Buy CrashLens</a></p>', 404);

@@ -98,6 +98,7 @@ function db(): PDO
         $pdo->exec('ALTER TABLE licenses ADD COLUMN note TEXT');
     }
     $pdo->exec('CREATE TABLE IF NOT EXISTS trials (machine TEXT PRIMARY KEY, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS hits (who TEXT NOT NULL, bucket TEXT NOT NULL, slot INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (who, bucket, slot))');
     $pdo->exec('CREATE TABLE IF NOT EXISTS downloads (key TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (key, day))');
     return $pdo;
 }
@@ -105,6 +106,109 @@ function db(): PDO
 function now(): string
 {
     return gmdate('Y-m-d H:i:s');
+}
+
+// ------------------------------------------------------------------ security: rate limits
+
+function client_ip(): string
+{
+    return (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+}
+
+/**
+ * Count one hit for this visitor in a bucket; false when over the limit.
+ * Visitors are stored as a salted hash, never as their IP address.
+ */
+function rate_ok(string $bucket, int $limit, int $window = 3600): bool
+{
+    $pdo = db();
+    $who = hash_hmac('sha256', client_ip(), (string) (config()['token_secret'] ?? 'x'));
+    $slot = intdiv(time(), $window);
+    $pdo->prepare('INSERT INTO hits (who, bucket, slot, count) VALUES (?, ?, ?, 1)
+        ON CONFLICT(who, bucket, slot) DO UPDATE SET count = count + 1')->execute([$who, $bucket, $slot]);
+    if (random_int(1, 200) === 1) {
+        $pdo->prepare('DELETE FROM hits WHERE slot < ?')->execute([$slot - 48]);
+    }
+    $st = $pdo->prepare('SELECT count FROM hits WHERE who = ? AND bucket = ? AND slot = ?');
+    $st->execute([$who, $bucket, $slot]);
+    return (int) $st->fetch()['count'] <= $limit;
+}
+
+function hits(string $bucket, int $window = 3600): int
+{
+    $who = hash_hmac('sha256', client_ip(), (string) (config()['token_secret'] ?? 'x'));
+    $st = db()->prepare('SELECT count FROM hits WHERE who = ? AND bucket = ? AND slot = ?');
+    $st->execute([$who, $bucket, intdiv(time(), $window)]);
+    $row = $st->fetch();
+    return $row ? (int) $row['count'] : 0;
+}
+
+function too_many(bool $json = true): void
+{
+    header('Retry-After: 3600');
+    if ($json) {
+        json_out(['ok' => false, 'message' => 'Too many tries. Please wait an hour and try again.'], 429);
+    } else {
+        page('Slow down', '<h1>Too many tries</h1><p>Please wait an hour and try again.</p>', 429);
+    }
+}
+
+// ------------------------------------------------------------------ security: signed answers
+
+/**
+ * The server's own signing key pair (Ed25519), made on first use and kept in the
+ * private folder. The app has the PUBLIC half built in, so a fake server or an
+ * edited settings file can't pretend a licence or trial is valid.
+ */
+function signing_keypair(): string
+{
+    static $kp = null;
+    if ($kp !== null) {
+        return $kp;
+    }
+    $file = private_dir() . '/data/signing.key';
+    if (is_file($file)) {
+        $kp = base64_decode((string) file_get_contents($file), true) ?: '';
+        if (strlen($kp) === SODIUM_CRYPTO_SIGN_KEYPAIRBYTES) {
+            return $kp;
+        }
+    }
+    db(); // makes the data folder
+    $kp = sodium_crypto_sign_keypair();
+    file_put_contents($file, base64_encode($kp), LOCK_EX);
+    @chmod($file, 0600);
+    return $kp;
+}
+
+function public_key_b64(): string
+{
+    return base64_encode(sodium_crypto_sign_publickey(signing_keypair()));
+}
+
+/** "payload.signature" (both base64url); payload is JSON. */
+function sign_token(array $payload): string
+{
+    $payload['iat'] = time();
+    $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
+    $sig = sodium_crypto_sign_detached($json, sodium_crypto_sign_secretkey(signing_keypair()));
+    return b64url($json) . '.' . b64url($sig);
+}
+
+function licence_token(string $key, string $machine): string
+{
+    return sign_token([
+        't' => 'licence',
+        'key' => $key,
+        'machine' => clean_machine($machine),
+        'owner' => is_owner_key($key),
+        'exp' => time() + 30 * 86400, // works 30 days offline, renewed when online
+    ]);
+}
+
+function trial_token(string $machine, string $started): string
+{
+    $until = gmdate('Y-m-d', strtotime($started . ' UTC') + TRIAL_DAYS * 86400);
+    return sign_token(['t' => 'trial', 'machine' => clean_machine($machine), 'until' => $until, 'exp' => time() + 30 * 86400]);
 }
 
 // ------------------------------------------------------------------ licence keys
@@ -130,8 +234,20 @@ function normalize_key(?string $key): string
 
 function is_owner_key(string $key): bool
 {
-    $owners = array_map('normalize_key', config()['owner_keys'] ?? []);
-    return $key !== '' && in_array($key, $owners, true);
+    if ($key === '') {
+        return false;
+    }
+    foreach (config()['owner_keys'] ?? [] as $owner) {
+        if (hash_equals(normalize_key((string) $owner), $key)) {
+            return true;
+        }
+    }
+    foreach (config()['owner_key_hashes'] ?? [] as $hash) {
+        if (hash_equals(strtolower((string) $hash), hash('sha256', $key))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** A key that was paid for (or an owner key) and isn't revoked. */

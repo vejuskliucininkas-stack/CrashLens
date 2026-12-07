@@ -44,6 +44,9 @@ class Settings:
     license_ok: bool = False  # the shop accepted the key on this PC
     first_start: str = ""  # YYYY-MM-DD, for the offline grace period
     trial_seen: str = ""  # YYYY-MM-DD the trial screen was last shown
+    licence_token: str = ""  # signed by codestore.lt (the real proof of the licence)
+    trial_token: str = ""  # signed trial answer, for offline use
+    last_seen: str = ""  # latest date seen (turning the clock back doesn't help)
     trial_days_left: int = 0  # not saved meaningfully; refreshed at every start
 
     def validated(self) -> Settings:
@@ -62,6 +65,9 @@ class Settings:
             license_ok=bool(self.license_ok),
             first_start=str(self.first_start or "")[:10],
             trial_seen=str(self.trial_seen or "")[:10],
+            licence_token=str(self.licence_token or "")[:2000],
+            trial_token=str(self.trial_token or "")[:2000],
+            last_seen=str(self.last_seen or "")[:10],
             trial_days_left=max(0, min(int(self.trial_days_left or 0), 30)),
         )
 

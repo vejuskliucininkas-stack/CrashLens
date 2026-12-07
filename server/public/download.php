@@ -21,6 +21,12 @@ if (isset($_GET['t'])) {
     $key = normalize_key($_SERVER['HTTP_X_LICENSE_KEY'] ?? '');
     $channel = (string) ($_GET['channel'] ?? 'stable');
 }
+if ($key === '' && !isset($_GET['t']) && !rate_ok('download', 20)) {
+    http_response_code(429);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Too many downloads. Try again in an hour.';
+    exit;
+}
 if (!may_use_channel($key, $channel)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');

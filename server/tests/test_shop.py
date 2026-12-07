@@ -461,3 +461,139 @@ def test_buying_from_inside_the_app_unlocks_that_pc_by_itself(shop):
     ans = post_json(shop, "/api/trial.php", {"machine": "my-pc-123"})[1]
     assert ans["key"] == key
     assert "key" not in post_json(shop, "/api/trial.php", {"machine": "other-pc"})[1]
+
+
+# ---------------------------------------------------------------- security
+
+
+def pubkey(shop):
+    code, _, body = get(shop["url"] + "/api/pubkey.php")
+    assert code == 200
+    return json.loads(body)["key"]
+
+
+def test_signed_licence_is_checked_by_the_app(shop, monkeypatch):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+    from crashlens import buildinfo, license
+
+    pk = pubkey(shop)
+    _, key, _, _ = buy(shop)
+    code, ans = activate(shop, key, "pc-1")
+    token = ans["token"]
+    # genuine, for this PC
+    assert license.read_token(token, "licence", "pc-1", pk)["key"] == key
+    # another PC, wrong kind, expired, tampered, wrong server key: all refused
+    assert license.read_token(token, "licence", "pc-2", pk) is None
+    assert license.read_token(token, "trial", "pc-1", pk) is None
+    assert license.read_token(token, "licence", "pc-1", pk, now=time.time() + 40 * 86400) is None
+    body, sig = token.split(".")
+    forged = (
+        license.base64.urlsafe_b64encode(
+            license._b64url(body).replace(key.encode(), b"CL-FREE-FREE-FREE-FREE")
+        )
+        .decode()
+        .rstrip("=")
+    )
+    assert license.read_token(forged + "." + sig, "licence", "pc-1", pk) is None
+    other = "A" * 43 + "="
+    assert license.read_token(token, "licence", "pc-1", other) is None
+    # editing settings by hand doesn't unlock anything once signing is on
+    monkeypatch.setattr(buildinfo, "SIGNING_KEY", pk)
+    assert license.licence_valid(key, token, "pc-1")
+    assert not license.licence_valid(key, "", "pc-1")
+    assert not license.licence_valid("CL-FREE-FREE-FREE-FREE", token, "pc-1")
+
+
+def test_trial_answer_is_signed_and_bought_in_app_comes_with_licence(shop, monkeypatch):
+    from crashlens import buildinfo, license
+
+    pk = pubkey(shop)
+    monkeypatch.setattr(buildinfo, "SIGNING_KEY", pk)
+
+    def post(url, body):
+        path = url.split("codestore.lt", 1)[1]
+        code, _, raw = get(shop["url"] + path, {"Content-Type": "application/json"}, body)
+        return code, raw
+
+    t = license.trial(machine="pc-z", post=post)
+    assert t.reachable and t.days_left == 7 and t.token
+
+    # offline later: the saved signed answer still counts
+    def down(url, body):
+        raise OSError("offline")
+
+    assert license.trial(machine="pc-z", post=down, saved_token=t.token).days_left == 7
+    # a made-up saved answer doesn't
+    assert license.trial(machine="pc-z", post=down, saved_token="abc.def").days_left == 0
+    # buying from the app: the trial answer carries a signed licence
+    _, headers, _ = get(shop["url"] + "/buy.php?m=pc-z")
+    sid = headers["Location"].rsplit("/", 1)[1]
+    get(shop["url"] + f"/success.php?session_id={sid}")
+    t = license.trial(machine="pc-z", post=post)
+    assert t.key and license.licence_valid(t.key, t.licence_token, "pc-z")
+
+
+def test_clock_cannot_be_turned_back():
+    from datetime import date
+
+    from crashlens import license
+
+    assert license.safe_today("2026-12-20", date(2026, 12, 1)) == date(2026, 12, 20)
+    assert license.safe_today("2026-12-01", date(2026, 12, 9)) == date(2026, 12, 9)
+
+
+def test_activation_guessing_is_rate_limited(shop):
+    codes = [activate(shop, f"CL-AAAA-BBBB-CCCC-{i:04d}", "pc")[0] for i in range(22)]
+    assert codes[:20] == [403] * 20 and codes[-1] == 429
+
+
+def test_admin_locks_after_five_wrong_keys(shop):
+    for _ in range(5):
+        assert (
+            post_json(shop, "/api/admin.php", {"action": "stats"}, "CL-AAAA-AAAA-AAAA-AAAA")[0]
+            == 403
+        )
+    # now even the right key is refused for an hour from this place
+    assert post_json(shop, "/api/admin.php", {"action": "stats"}, OWNER)[0] == 429
+
+
+def test_admin_refuses_other_websites(shop):
+    headers = {
+        "Content-Type": "application/json",
+        "X-License-Key": OWNER,
+        "Origin": "https://evil.example",
+    }
+    code, _, _ = get(
+        shop["url"] + "/api/admin.php", headers, json.dumps({"action": "stats"}).encode()
+    )
+    assert code == 403
+
+
+def test_bots_filling_the_hidden_field_get_nothing(shop):
+    _, key, _, _ = buy(shop)
+    before = shop["mail"].read_text()
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    data = urllib.parse.urlencode({"email": "buyer@example.com", "website": "spam"}).encode()
+    code, _, _ = get(shop["url"] + "/recover.php", form, data)
+    assert code == 200 and shop["mail"].read_text() == before
+
+
+def test_lost_key_form_is_rate_limited(shop):
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    data = urllib.parse.urlencode({"email": "x@example.com"}).encode()
+    codes = [get(shop["url"] + "/recover.php", form, data)[0] for _ in range(6)]
+    assert codes[:5] == [200] * 5 and codes[5] == 429
+
+
+def test_security_headers_are_configured():
+    rules = (PUBLIC / ".htaccess").read_text()
+    for header in (
+        "Content-Security-Policy",
+        "Strict-Transport-Security",
+        "X-Frame-Options",
+        "nosniff",
+    ):
+        assert header in rules
+    assert "frame-ancestors 'none'" in rules and "wp-login" in rules

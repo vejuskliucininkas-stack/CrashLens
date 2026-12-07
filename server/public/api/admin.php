@@ -12,10 +12,26 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_out(['ok' => false, 'message' => 'Use POST.'], 405);
     exit;
 }
+// Only from our own pages or the app (browsers send Origin on cross-site calls).
+$origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+if ($origin !== '' && rtrim($origin, '/') !== rtrim(site_url(''), '/')) {
+    json_out(['ok' => false, 'message' => 'Not allowed.'], 403);
+    exit;
+}
+// 5 wrong owner keys from one place = locked out for an hour.
+if (hits('admin-fail') >= 5) {
+    too_many();
+    exit;
+}
 $key = normalize_key($_SERVER['HTTP_X_LICENSE_KEY'] ?? '');
 if (!is_owner_key($key)) {
-    usleep(300000); // slow down guessing
+    rate_ok('admin-fail', 5);
+    usleep(500000); // slow down guessing
     json_out(['ok' => false, 'message' => 'Owner key needed.'], 403);
+    exit;
+}
+if (!rate_ok('admin', 300)) {
+    too_many();
     exit;
 }
 $in = json_decode((string) file_get_contents('php://input'), true);
