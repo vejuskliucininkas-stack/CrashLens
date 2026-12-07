@@ -1273,6 +1273,14 @@ class MainWindow(QMainWindow):
         self.update_status = label("", "Small")
         self.update_status.setVisible(False)
         info.addWidget(self.update_status)
+        lic = QHBoxLayout()
+        self.licence_label = label(self._licence_text(), "Small")
+        lic.addWidget(self.licence_label)
+        change = button("Change licence key", "Link")
+        change.clicked.connect(self.change_licence)
+        lic.addWidget(change)
+        lic.addStretch(1)
+        info.addLayout(lic)
         self.auto_update_box = QCheckBox("Look for new versions when CrashLens starts")
         self.auto_update_box.toggled.connect(self._set_auto_update)
         info.addWidget(self.auto_update_box)
@@ -1884,6 +1892,23 @@ class MainWindow(QMainWindow):
                 self._toast = None
 
     # ================================================================== updates
+
+    def _licence_text(self) -> str:
+        from crashlens import license
+
+        if license.normalize(self.settings.license_key) and self.settings.license_ok:
+            return f"Licence: {license.masked(self.settings.license_key)} (active)"
+        if update.can_self_update():
+            return "Licence: not activated"
+        return "Licence: not needed for this copy"
+
+    def change_licence(self) -> None:
+        from crashlens.gui.licence_dialog import LicenceDialog
+
+        dialog = LicenceDialog(self.settings, self.env.settings_path, self)
+        if dialog.exec():
+            self.licence_label.setText(self._licence_text())
+            self.notify("Licence key saved.")
 
     def _set_auto_update(self, on: bool) -> None:
         self.settings.auto_update = bool(on)

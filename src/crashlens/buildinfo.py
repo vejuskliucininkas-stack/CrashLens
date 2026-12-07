@@ -25,7 +25,8 @@ with contextlib.suppress(ImportError):
 IS_DEV = CHANNEL == "dev"
 APP_NAME = "CrashLens Dev" if IS_DEV else "CrashLens"
 
-# Where each edition gets its updates (GitHub Releases).
+# The shop: buying, licence checks, updates and downloads.
+SHOP = "https://codestore.lt"
 REPO = "vejuskliucininkas-stack/CrashLens"
 RELEASE_TAG = {"stable": "latest", "dev": "dev"}
 EXE_NAME = {"stable": "CrashLens.exe", "dev": "CrashLens-Dev.exe"}

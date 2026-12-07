@@ -10,11 +10,12 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from crashlens import APP_NAME, buildinfo, install, update
+from crashlens import APP_NAME, buildinfo, install, license, update
 from crashlens.core.settings import Settings
 from crashlens.environment import build_environment
 from crashlens.gui import gcguard, logo
 from crashlens.gui import style as theme
+from crashlens.gui.licence_dialog import ensure_licence
 from crashlens.gui.main_window import MainWindow
 
 
@@ -48,6 +49,10 @@ def main(argv: list[str] | None = None) -> int:
         theme.apply(app, settings)
         if not args.demo and _install_or_handover(settings, env, args.installed_from):
             return 0  # the installed copy has been started; this one closes
+        if license.needs_licence(update.can_self_update(), args.demo):
+            close_splash()
+            if not ensure_licence(settings, env.settings_path):
+                return 0  # no licence: CrashLens doesn't open
         window = MainWindow(env, settings)
     except Exception as exc:  # show the problem instead of closing silently
         close_splash()

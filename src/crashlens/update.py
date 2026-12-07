@@ -40,6 +40,7 @@ from pathlib import Path
 from crashlens import buildinfo
 
 ALLOWED_HOSTS = (
+    "codestore.lt",
     "github.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
@@ -70,8 +71,8 @@ class UpdateInfo:
 
     @property
     def url(self) -> str:
-        tag = buildinfo.RELEASE_TAG[self.channel]
-        return f"https://github.com/{buildinfo.REPO}/releases/download/{tag}/{self.asset}"
+        # Downloads go through codestore.lt, which checks the licence key first.
+        return f"{buildinfo.SHOP}/download.php?channel={self.channel}"
 
     @property
     def label(self) -> str:
@@ -79,13 +80,20 @@ class UpdateInfo:
 
 
 def feed_url(channel: str) -> str:
-    tag = buildinfo.RELEASE_TAG[channel]
-    return f"https://github.com/{buildinfo.REPO}/releases/download/{tag}/version.json"
+    return f"{buildinfo.SHOP}/api/update.php?channel={channel}"
 
 
-def page_url(channel: str) -> str:
-    tag = buildinfo.RELEASE_TAG.get(channel, "latest")
-    return f"https://github.com/{buildinfo.REPO}/releases/tag/{tag}"
+def page_url(channel: str) -> str:  # noqa: ARG001 - one shop page for both editions
+    return buildinfo.SHOP
+
+
+_license_key = ""
+
+
+def set_license_key(key: str) -> None:
+    """The licence key sent with update checks and downloads (never in the URL)."""
+    global _license_key
+    _license_key = key or ""
 
 
 def parse(data: object, channel: str) -> UpdateInfo:
@@ -136,13 +144,20 @@ class _SafeRedirects(urllib.request.HTTPRedirectHandler):
 def _open(url: str):
     _check_url(url)
     opener = urllib.request.build_opener(_SafeRedirects())
-    req = urllib.request.Request(url, headers={"User-Agent": "CrashLens-updater"})  # noqa: S310
+    headers = {"User-Agent": "CrashLens-updater"}
+    if _license_key:
+        headers["X-License-Key"] = _license_key
+    req = urllib.request.Request(url, headers=headers)  # noqa: S310
     try:
         return opener.open(req, timeout=TIMEOUT)  # noqa: S310 - https + host checked above
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise UpdateError("No published version was found yet.") from exc
-        raise UpdateError(f"GitHub answered with an error ({exc.code}).") from exc
+        if exc.code == 403:
+            raise UpdateError(
+                "Your licence key wasn't accepted for updates. Check it in Settings."
+            ) from exc
+        raise UpdateError(f"The update server answered with an error ({exc.code}).") from exc
     except (urllib.error.URLError, OSError) as exc:
         raise UpdateError("Couldn't reach the internet. Check your connection.") from exc
 

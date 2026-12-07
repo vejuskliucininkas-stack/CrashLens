@@ -40,6 +40,9 @@ class Settings:
     auto_update: bool = True  # look for a new version when CrashLens starts
     reports_url: str = ""  # Dev edition: link to the answers sheet as CSV (owner only)
     install_declined: bool = False  # said "Just run it" to installing
+    license_key: str = ""  # bought at codestore.lt
+    license_ok: bool = False  # the shop accepted the key on this PC
+    first_start: str = ""  # YYYY-MM-DD, for the offline grace period
 
     def validated(self) -> Settings:
         return Settings(
@@ -53,6 +56,9 @@ class Settings:
             auto_update=bool(self.auto_update),
             reports_url=_clean_reports_url(self.reports_url),
             install_declined=bool(self.install_declined),
+            license_key=str(self.license_key or "")[:40],
+            license_ok=bool(self.license_ok),
+            first_start=str(self.first_start or "")[:10],
         )
 
     @classmethod

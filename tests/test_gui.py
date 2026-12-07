@@ -542,3 +542,65 @@ def test_credit_in_the_corner(window):
 
     texts = [w.text().strip() for w in window.sidebar.findChildren(QLabel)]
     assert "built by plytasuja" in texts
+# ---------------------------------------------------------------- licence
+
+
+def test_licence_dialog_activates_and_saves(qtbot, tmp_path):
+    from crashlens import license, update
+    from crashlens.core.settings import Settings
+    from crashlens.gui.licence_dialog import LicenceDialog, ensure_licence
+
+    settings = Settings()
+    path = tmp_path / "s.json"
+    answers = [license.Result(False, "Not valid."), license.Result(True, "Activated.")]
+    shown = []
+
+    def ask(dialog):
+        qtbot.addWidget(dialog)
+        shown.append(dialog)
+        dialog.key.setText("cl-abcd-efgh-jklm-npqr")
+        dialog.try_activate()  # first answer: rejected
+        assert "Not valid." in dialog.status.text() and not dialog.offline_button.isVisibleTo(
+            dialog
+        )
+        dialog.try_activate()  # second: accepted
+        return dialog.result()
+
+    assert ensure_licence(settings, path, activate=lambda k: answers.pop(0), ask=ask)
+    assert Settings.load(path).license_key == "CL-ABCD-EFGH-JKLM-NPQR"
+    assert Settings.load(path).license_ok and settings.first_start
+    # next start: no question
+    assert ensure_licence(Settings.load(path), path, ask=lambda d: pytest.fail("asked again"))
+    update.set_license_key("")
+    assert isinstance(shown[0], LicenceDialog)
+
+
+def test_licence_dialog_offline_grace_and_quit(qtbot, tmp_path):
+    from crashlens import license
+    from crashlens.core.settings import Settings
+    from crashlens.gui.licence_dialog import ensure_licence
+
+    offline = license.Result(False, "Couldn't reach codestore.lt.", reachable=False)
+
+    def ask_continue(dialog):
+        qtbot.addWidget(dialog)
+        dialog.key.setText("CL-ABCD-EFGH-JKLM-NPQR")
+        dialog.try_activate()
+        assert dialog.offline_button.isVisibleTo(dialog)
+        dialog.offline_button.click()
+        return dialog.result()
+
+    s = Settings()
+    assert ensure_licence(s, tmp_path / "a.json", activate=lambda k: offline, ask=ask_continue)
+    assert not s.license_ok  # asked again next time
+
+    def ask_quit(dialog):
+        qtbot.addWidget(dialog)
+        dialog.reject()
+        return dialog.result()
+
+    assert not ensure_licence(Settings(), tmp_path / "b.json", ask=ask_quit)
+
+
+def test_settings_shows_licence(window):
+    assert "Licence:" in window.licence_label.text()

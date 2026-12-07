@@ -48,7 +48,7 @@ def test_source_copy_is_its_own_edition():
 def test_check_finds_newer_and_ignores_same_or_older():
     info = update.check("stable", 50, fetcher(feed()))
     assert info is not None and info.build == 57 and info.label == "0.3.0 (build 57)"
-    assert info.url.endswith("/releases/download/latest/CrashLens.exe")
+    assert info.url == "https://codestore.lt/download.php?channel=stable"
     assert update.check("stable", 57, fetcher(feed())) is None
     assert update.check("stable", 99, fetcher(feed())) is None
 
@@ -56,8 +56,8 @@ def test_check_finds_newer_and_ignores_same_or_older():
 def test_dev_edition_reads_its_own_release():
     data = feed(channel="dev", asset="CrashLens-Dev.exe")
     info = update.check("dev", 1, lambda url: json.dumps(data).encode())
-    assert info.url.endswith("/releases/download/dev/CrashLens-Dev.exe")
-    assert update.feed_url("dev").endswith("/releases/download/dev/version.json")
+    assert info.url == "https://codestore.lt/download.php?channel=dev"
+    assert update.feed_url("dev") == "https://codestore.lt/api/update.php?channel=dev"
 
 
 @pytest.mark.parametrize(
@@ -96,6 +96,24 @@ def test_unreadable_feed_is_refused():
 def test_only_github_over_https(url):
     with pytest.raises(update.UpdateError):
         update._check_url(url)
+
+
+def test_licence_key_goes_in_a_header_not_the_url(monkeypatch):
+    seen = {}
+
+    class Opener:
+        def open(self, req, timeout):
+            seen["url"], seen["key"] = req.full_url, req.get_header("X-license-key")
+            raise update.urllib.error.URLError("offline")
+
+    monkeypatch.setattr(update.urllib.request, "build_opener", lambda *a: Opener())
+    update.set_license_key("CL-ABCD-EFGH-JKLM-NPQR")
+    try:
+        with pytest.raises(update.UpdateError):
+            update.fetch_bytes(update.feed_url("stable"))
+    finally:
+        update.set_license_key("")
+    assert seen["key"] == "CL-ABCD-EFGH-JKLM-NPQR" and "CL-" not in seen["url"]
 
 
 def test_github_hosts_are_allowed():
