@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blue screen on Windows 11: what it means and how to fix it | CodeStore</title>
+<meta name="description" content="Got a blue screen (BSOD) or black crash screen on Windows 11? What the stop code means, the most common codes explained in plain words, and how to stop it happening again.">
+<link rel="canonical" href="https://codestore.lt/guides/blue-screen-windows-11.html">
+<meta property="og:title" content="Blue screen on Windows 11: what it means and how to fix it"><meta property="og:description" content="Got a blue screen (BSOD) or black crash screen on Windows 11? What the stop code means, the most common codes explained in plain words, and how to stop it happening again."><meta property="og:url" content="https://codestore.lt/guides/blue-screen-windows-11.html"><meta property="og:type" content="article"><meta property="og:image" content="https://codestore.lt/assets/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Blue screen on Windows 11: what it means and how to fix it","description":"Got a blue screen (BSOD) or black crash screen on Windows 11? What the stop code means, the most common codes explained in plain words, and how to stop it happening again.","datePublished":"2026-12-09","dateModified":"2026-12-09","inLanguage":"en","mainEntityOfPage":"https://codestore.lt/guides/blue-screen-windows-11.html","author":{"@type":"Organization","name":"CodeStore","url":"https://codestore.lt/"},"publisher":{"@id":"https://codestore.lt/#org"},"image":"https://codestore.lt/assets/og.png"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"CodeStore","item":"https://codestore.lt/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://codestore.lt/guides/"},{"@type":"ListItem","position":3,"name":"Blue screen on Windows 11","item":"https://codestore.lt/guides/blue-screen-windows-11.html"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is a blue screen dangerous for my PC?","acceptedAnswer":{"@type":"Answer","text":"One blue screen is not harmful by itself: Windows restarts to protect your data. Frequent blue screens are a warning sign, usually of a driver, memory or disk problem, and are worth fixing soon."}},{"@type":"Question","name":"Why is my Windows 11 crash screen black instead of blue?","acceptedAnswer":{"@type":"Answer","text":"Newer Windows 11 versions show the crash screen in black with a shorter message. It means the same thing as the classic blue screen, and the stop code works the same way."}},{"@type":"Question","name":"Where does Windows save blue screen information?","acceptedAnswer":{"@type":"Answer","text":"Small crash files (minidumps) are saved in C:\\Windows\\Minidump, and every crash is listed in Reliability Monitor."}}]}]}</script>
+<link rel="stylesheet" href="/guides/guide.css">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><img src="/assets/logo.svg" width="28" height="28" alt="CodeStore logo">codestore</a><nav><a href="/guides/">Guides</a> <a href="/#crashlens">CrashLens</a></nav></div></header>
+<main class="wrap">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">CodeStore</a> › <a href="/guides/">Guides</a> › Blue screen on Windows 11</nav>
+<article>
+<h1>Blue screen on Windows 11: what it means and how to fix it</h1>
+<p class="meta">Updated 9 December 2026 · 6 min read · by CodeStore</p>
+<div class="answer"><strong>Short answer:</strong> A blue screen (on newer Windows 11 versions it can be black) means Windows hit a serious error and restarted to protect your files. The stop code on the screen tells you what kind of problem it was. Most blue screens are caused by drivers, memory (RAM), the disk or overheating, and most can be fixed without reinstalling Windows.</div>
+<h2>Common stop codes in plain words</h2>
+<table><tr><th>Stop code</th><th>What it usually means</th></tr>
+<tr><td><code>IRQL_NOT_LESS_OR_EQUAL</code></td><td>A driver or faulty RAM tried to use memory it shouldn't</td></tr>
+<tr><td><code>PAGE_FAULT_IN_NONPAGED_AREA</code></td><td>Memory, a driver or the disk returned bad data</td></tr>
+<tr><td><code>SYSTEM_SERVICE_EXCEPTION</code></td><td>Usually a driver (often graphics or antivirus)</td></tr>
+<tr><td><code>CRITICAL_PROCESS_DIED</code></td><td>An essential Windows process stopped: damaged system files or disk</td></tr>
+<tr><td><code>MEMORY_MANAGEMENT</code></td><td>RAM problem or a driver handling memory badly</td></tr>
+<tr><td><code>DPC_WATCHDOG_VIOLATION</code></td><td>Often a storage (SSD) driver or firmware</td></tr>
+<tr><td><code>VIDEO_TDR_FAILURE</code></td><td>Graphics driver stopped responding</td></tr>
+<tr><td><code>WHEA_UNCORRECTABLE_ERROR</code></td><td>Hardware error: overheating, overclocking or a failing part</td></tr></table>
+<h2>How to fix it</h2>
+<ol><li><b>Write down the stop code</b> (or take a photo). If you missed it, open Reliability Monitor (type <b>reliability</b> in Start) and look for "Windows was not properly shut down".</li>
+<li><b>Update Windows and drivers:</b> Settings → Windows Update, including optional driver updates. Get graphics drivers from NVIDIA, AMD or Intel.</li>
+<li><b>Remove what changed:</b> a new program, antivirus, driver or device installed just before the blue screens started.</li>
+<li><b>Repair Windows files:</b> in Terminal (Admin) run <code>sfc /scannow</code> and <code>DISM /Online /Cleanup-Image /RestoreHealth</code>.</li>
+<li><b>Test memory and disk:</b> Windows Memory Diagnostic, and <code>chkdsk C: /scan</code>.</li>
+<li><b>Check temperatures</b> and undo any overclocking, especially for WHEA errors.</li></ol>
+<h2>If Windows won't start at all</h2>
+<p>After two or three failed starts, Windows opens Automatic Repair. Choose <b>Advanced options → Startup Settings → Safe Mode</b>, then remove the last driver or update, or use <b>System Restore</b> to go back to a point before the problem.</p>
+<section class="cta"><h2>The faster way: let CrashLens read it for you</h2><p>Everything above takes time and some patience. <a href="/#crashlens">CrashLens</a> reads the same Windows records in one scan, tells you the cause in plain words and fixes what can be fixed after you say OK. It makes a restore point first.</p><p><a class="btn" href="/buy.php">Get CrashLens – 4,99 €</a> <a class="link" href="/#how">See how it works</a></p><p class="trust">One payment · up to 3 PCs · secure payment by Stripe</p></section>
+<section><h2>Questions people also ask</h2>
+<h3>Is a blue screen dangerous for my PC?</h3><p>One blue screen is not harmful by itself: Windows restarts to protect your data. Frequent blue screens are a warning sign, usually of a driver, memory or disk problem, and are worth fixing soon.</p>
+<h3>Why is my Windows 11 crash screen black instead of blue?</h3><p>Newer Windows 11 versions show the crash screen in black with a shorter message. It means the same thing as the classic blue screen, and the stop code works the same way.</p>
+<h3>Where does Windows save blue screen information?</h3><p>Small crash files (minidumps) are saved in C:\Windows\Minidump, and every crash is listed in Reliability Monitor.</p>
+</section>
+<section class="more"><h2>More guides</h2><ul><li><a href="/guides/windows-11-keeps-crashing.html">Why does Windows 11 keep crashing?</a></li><li><a href="/guides/pc-freezes-randomly.html">Why does my PC freeze randomly?</a></li></ul></section>
+</article>
+</main>
+<footer class="foot"><div class="wrap"><a href="/">CodeStore</a> · <a href="/guides/">Guides</a> · <a href="/seller.html">Seller info</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><span>© 2026 CodeStore, Lithuania · built by plytasuja</span></div></footer>
+</body></html>

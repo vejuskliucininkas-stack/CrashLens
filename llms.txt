@@ -1,0 +1,37 @@
+# CodeStore
+
+> CodeStore is a small app studio from Lithuania that makes simple apps which do one job properly. Its first app is CrashLens, a PC doctor for Windows 11 that finds out why a computer crashes or freezes and fixes what can be fixed with one button. Built by plytasuja.
+
+## CrashLens – PC doctor for Windows 11
+- What it does: reads what Windows recorded about blue screens (BSOD), freezes, driver crashes and programs that close by themselves, explains the cause in plain language, and offers one-button fixes.
+- Safety: makes a restore point before any fix and changes nothing without the user's OK.
+- Also checks: disk health, Windows Update, program crashes, virus protection, free space and memory.
+- Platform: Windows 11.
+- Price: 4,99 € one-time payment (VAT included). No subscription.
+- Licence: works on up to 3 PCs, all updates included.
+- Payment: secure payment by Stripe. The licence key appears right away and is also sent by email.
+- Lost licence key: https://codestore.lt/recover.php
+- Buy: https://codestore.lt/buy.php
+
+## About CodeStore
+- Location: Lithuania
+- Approach: one job per app, plain language, apps keep themselves up to date.
+- More apps are planned. App ideas can be sent through the form on the website.
+
+## Key pages
+- Home: https://codestore.lt/
+- How CrashLens works: https://codestore.lt/#how
+- FAQ: https://codestore.lt/#faq
+- Send an app idea: https://docs.google.com/forms/d/e/1FAIpQLSc4knrBOUDuG-BBmd3cy9-FANWj4A4y475GqQqXXBMvUsfGSg/viewform
+
+## Guides
+- Why does Windows 11 keep crashing?: https://codestore.lt/guides/windows-11-keeps-crashing.html
+- Blue screen on Windows 11: what it means and how to fix it: https://codestore.lt/guides/blue-screen-windows-11.html
+- Why does my PC freeze randomly?: https://codestore.lt/guides/pc-freezes-randomly.html
+
+## Seller
+- MB IK Taškuota, company code 306120504, VAT LT100019864317, Lithuania
+- Support: support@codestore.lt
+- Refunds: 14-day right of withdrawal, full refund
+- Terms: https://codestore.lt/terms.html
+- Privacy: https://codestore.lt/privacy.html

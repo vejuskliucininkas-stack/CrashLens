@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeStore – simple apps that just work | App studio from Lithuania</title>
+<meta name="description" content="CodeStore is a small app studio from Lithuania. Each app does one job properly and speaks plain language. First app: CrashLens, a PC doctor for Windows 11 that finds why your PC crashes and fixes it.">
+<meta property="og:title" content="CodeStore">
+<meta property="og:description" content="Small apps that do one job properly. Starting with CrashLens: find out why your PC crashes, and fix it.">
+<meta property="og:image" content="https://codestore.lt/assets/og.png">
+<meta name="theme-color" content="#06070d">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&amp;display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#06070d;
+  --panel:#0d0f1c;
+  --line:rgba(255,255,255,.09);
+  --text:#eef0ff;
+  --muted:#9aa0c3;
+  --red:#ff3b5c;
+  --green:#22e58a;
+  --blue:#3b82ff;
+  --rgb:linear-gradient(90deg,#ff3b5c,#22e58a 50%,#3b82ff);
+  --amber:#fbbf24;
+  --display:"Bricolage Grotesque", system-ui, sans-serif;
+  --body:"Bricolage Grotesque", system-ui, sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:18px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{max-width:100%;height:auto;display:block}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:8px}
+.wrap{width:min(1080px,100% - 40px);margin-inline:auto}
+
+/* ---------- animated backdrop ---------- */
+#field{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.aurora{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.aurora i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;animation:float 18s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:520px;height:520px;background:var(--red);top:-180px;left:-140px;opacity:.38}
+.aurora i:nth-child(2){width:460px;height:460px;background:var(--green);top:12%;right:-170px;animation-duration:22s;opacity:.28}
+.aurora i:nth-child(3){width:420px;height:420px;background:var(--blue);bottom:-180px;left:28%;animation-duration:26s;opacity:.35}
+@keyframes float{to{transform:translate(80px,60px) scale(1.15)}}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.06;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+main,header,footer{position:relative;z-index:2}
+/* mouse effect: soft RGB glow trailing the pointer + a ring around it */
+.cursor-glow{position:fixed;left:0;top:0;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;pointer-events:none;z-index:1;
+  background:conic-gradient(from var(--spin,0deg),rgba(255,59,92,.28),rgba(34,229,138,.28),rgba(59,130,255,.28),rgba(255,59,92,.28));
+  filter:blur(70px);opacity:0;transition:opacity .4s ease;will-change:transform}
+.cursor-ring{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;pointer-events:none;z-index:50;
+  border:2px solid rgba(255,255,255,.85);box-shadow:0 0 14px rgba(255,59,92,.55),0 0 22px rgba(59,130,255,.45);
+  opacity:0;transition:opacity .3s ease,width .25s ease,height .25s ease,margin .25s ease,background .25s ease,border-color .25s ease;will-change:transform}
+.cursor-ring.big{width:60px;height:60px;margin:-30px 0 0 -30px;background:rgba(255,255,255,.08);border-color:rgba(34,229,138,.9)}
+body.has-mouse .cursor-glow{opacity:1}
+body.has-mouse .cursor-ring{opacity:1}
+@media (hover:none),(pointer:coarse){.cursor-glow,.cursor-ring{display:none}}
+
+
+/* ---------- top bar ---------- */
+header .wrap{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:-.03em}
+.brand img{width:34px;height:34px}
+header nav{display:flex;gap:6px;padding:6px;border:1px solid var(--line);border-radius:999px;background:rgba(13,15,28,.6);backdrop-filter:blur(10px)}
+header nav a{text-decoration:none;color:var(--muted);font-weight:500;font-size:16px;padding:7px 16px;border-radius:999px;transition:color .2s,background .2s}
+header nav a:hover{color:var(--text);background:rgba(255,255,255,.07)}
+
+/* ---------- hero ---------- */
+.hero{text-align:center;padding:70px 0 40px}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:7px 16px 7px 8px;border:1px solid var(--line);border-radius:999px;background:rgba(13,15,28,.7);font-size:15px;color:var(--muted);text-decoration:none}
+.pill b{background:var(--rgb);color:#06070d;padding:3px 10px;border-radius:999px;font-weight:700;font-size:13px}
+.pill:hover{color:var(--text)}
+h1{font-family:var(--display);font-weight:800;font-stretch:78%;font-variation-settings:"wdth" 78;font-size:clamp(48px,8vw,104px);line-height:.95;letter-spacing:-.035em;margin:26px auto 0;max-width:13ch}
+h1 .line{display:block;overflow:hidden;padding-bottom:.06em}
+h1 .line span{display:inline-block;transform:translateY(105%);animation:rise .9s cubic-bezier(.2,.9,.2,1) forwards}
+h1 .line:nth-child(2) span{animation-delay:.12s}
+@keyframes rise{to{transform:none}}
+.shine{background:linear-gradient(100deg,#fff 15%,#ff3b5c 35%,#22e58a 50%,#3b82ff 65%,#fff 85%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .9s cubic-bezier(.2,.9,.2,1) .12s forwards,sheen 6s linear 1.2s infinite}
+@keyframes sheen{to{background-position:-250% 0}}
+.rotator{display:grid;justify-items:center;height:1.7em;overflow:hidden;margin:10px auto 0;font-family:var(--display);font-weight:600;font-size:clamp(17px,1.6vw,21px);color:#e7e9ff;opacity:0;animation:fade .8s ease .6s forwards}
+.rotator span{grid-area:1/1;animation:swap 9s infinite;opacity:0}
+.rotator span:nth-child(2){animation-delay:3s}
+.rotator span:nth-child(3){animation-delay:6s}
+@keyframes swap{0%{opacity:0;transform:translateY(60%)}3%,32%{opacity:1;transform:none}35%,100%{opacity:0;transform:translateY(-60%)}}
+.lead{max-width:32em;margin:22px auto 0;color:var(--muted);font-size:clamp(17px,1.5vw,20px);opacity:0;animation:fade .8s ease .5s forwards}
+@keyframes fade{to{opacity:1}}
+.actions{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:34px;opacity:0;animation:fade .8s ease .7s forwards}
+.btn{position:relative;display:inline-flex;align-items:center;gap:10px;font-family:var(--body);font-weight:700;font-size:17px;text-decoration:none;padding:15px 26px;border-radius:14px;transition:transform .2s ease,box-shadow .2s ease}
+.btn:hover{transform:translateY(-2px)}
+.btn svg{width:19px;height:19px}
+.btn-main{color:#06070d;background:var(--rgb);background-size:200% 100%;box-shadow:0 10px 40px -10px rgba(255,59,92,.6),0 10px 40px -10px rgba(59,130,255,.6);animation:rgbshift 6s linear infinite}
+@keyframes rgbshift{50%{background-position:100% 0}}
+.btn-main:hover{box-shadow:0 16px 50px -8px rgba(34,229,138,.7)}
+.btn-line{border:1px solid var(--line);background:rgba(13,15,28,.7)}
+.btn-line:hover{border-color:rgba(255,255,255,.3)}
+.fine{font-size:14px;color:#6f75a0;margin-top:14px}
+
+/* floating app */
+.stage{position:relative;height:340px;margin-top:40px;perspective:900px}
+.orbit{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;border:1px dashed rgba(255,255,255,.12);animation:spin 40s linear infinite}
+.orbit.o2{width:440px;height:440px;margin:-220px 0 0 -220px;animation-duration:70s;animation-direction:reverse}
+.orbit::after{content:"";position:absolute;top:-5px;left:50%;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 16px var(--green)}
+.orbit.o2::after{background:var(--red);box-shadow:0 0 16px var(--red)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.app3d{position:absolute;left:50%;top:50%;width:190px;height:190px;margin:-95px 0 0 -95px;transform-style:preserve-3d;transition:transform .15s ease-out}
+.app3d img{width:100%;height:100%;animation:bob 5s ease-in-out infinite;filter:drop-shadow(0 30px 40px rgba(59,130,255,.5))}
+@keyframes bob{50%{transform:translateY(-14px)}}
+.glow{position:absolute;left:50%;top:50%;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,59,92,.45),rgba(34,229,138,.45),rgba(59,130,255,.45),rgba(255,59,92,.45));filter:blur(40px);animation:pulse 4s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.18);opacity:.6}}
+.tag{position:absolute;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(13,15,28,.85);backdrop-filter:blur(8px);font-size:14px;color:var(--muted);white-space:nowrap;animation:bob 6s ease-in-out infinite}
+.tag b{color:var(--text)}
+.tag.t1{left:8%;top:26%}
+.tag.t2{right:8%;top:18%;animation-delay:-2s}
+.tag.t3{right:14%;bottom:12%;animation-delay:-4s}
+.tag .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:middle}
+
+/* ticker */
+.ticker{margin:60px 0 0;border-block:1px solid var(--line);background:rgba(13,15,28,.6);overflow:hidden;padding:18px 0}
+.ticker-track{display:flex;gap:48px;width:max-content;animation:scroll 32s linear infinite;font-family:var(--display);font-weight:600;font-size:18px;color:#c7cbea}
+.ticker-track span{display:inline-flex;align-items:center;gap:48px}
+.ticker-track span::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--red)}
+.ticker-track span:nth-child(3n+2)::after{background:var(--green)}
+.ticker-track span:nth-child(3n)::after{background:var(--blue)}
+@keyframes scroll{to{transform:translateX(-50%)}}
+
+/* ---------- sections ---------- */
+section{padding:120px 0}
+h2{font-family:var(--display);font-weight:800;font-variation-settings:"wdth" 80;font-size:clamp(34px,4.6vw,58px);line-height:1;letter-spacing:-.03em;margin:0 0 16px}
+.sub{color:var(--muted);max-width:34em;margin:0}
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.9,.2,1)}
+.reveal.in{opacity:1;transform:none}
+
+/* apps */
+.apps{display:grid;grid-template-columns:1.4fr 1fr;gap:22px;margin-top:48px}
+.card{position:relative;border-radius:24px;padding:32px;background:var(--panel);border:1px solid var(--line);overflow:hidden;transform-style:preserve-3d;transition:transform .2s ease-out,border-color .3s}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,50%),rgba(34,229,138,.16),transparent 45%);opacity:0;transition:opacity .3s}
+.card:hover::before{opacity:1}
+.card:hover{border-color:rgba(34,229,138,.45)}
+.card > *{position:relative}
+.card-head{display:flex;gap:18px;align-items:center}
+.card-head img{width:68px;height:68px}
+.card h3{font-family:var(--display);font-weight:800;font-size:28px;letter-spacing:-.03em;margin:0}
+.meta{color:var(--muted);font-size:15px;margin:2px 0 0}
+.card p{margin:18px 0 0;color:#c9cdea}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:24px}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#86efac}
+.status::before{content:"";width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 10px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.status.wip{color:#fcd34d}
+.status.wip::before{background:var(--amber);animation:none}
+.soon{display:flex;flex-direction:column;justify-content:space-between;background:repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0 12px,transparent 12px 24px),var(--panel)}
+.soon .q{width:68px;height:68px;border-radius:18px;border:2px dashed rgba(255,255,255,.25);display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:28px;color:#8a90ba}
+
+/* app spotlight (one app among others: kept compact) */
+.spot{border:1px solid var(--line);border-radius:24px;background:rgba(13,15,28,.75);padding:28px}
+.spot-head{display:flex;gap:14px;align-items:center}
+.spot-head img{width:44px;height:44px}
+.spot-kicker{margin:0;font-size:14px;color:var(--muted)}
+.spot-title{font-size:clamp(20px,2.2vw,26px);margin:0;line-height:1.2}
+.show{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center;margin-top:24px}
+.screen{border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:#0f1115}
+.screen-bar{height:24px;background:#1a1d27;display:flex;align-items:center;gap:6px;padding:0 10px}
+.screen-bar i{width:9px;height:9px;border-radius:50%;background:#fca5a5}
+.screen-bar i:nth-child(2){background:#fcd34d}
+.screen-bar i:nth-child(3){background:#86efac}
+.points{list-style:none;margin:0;padding:0;display:grid;gap:18px}
+.points li{display:grid;grid-template-columns:36px 1fr;gap:14px}
+.ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgba(255,59,92,.12);border:1px solid rgba(255,59,92,.4)}
+.ic svg{width:18px;height:18px;stroke:#ff8aa0}
+.points li:nth-child(2) .ic{background:rgba(34,229,138,.12);border-color:rgba(34,229,138,.4)}
+.points li:nth-child(2) .ic svg{stroke:#7cf2bb}
+.points li:nth-child(3) .ic{background:rgba(59,130,255,.12);border-color:rgba(59,130,255,.45)}
+.points li:nth-child(3) .ic svg{stroke:#93b8ff}
+.points h3{font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:-.01em;margin:0 0 2px}
+.points p{margin:0;color:var(--muted);font-size:15px;line-height:1.5}
+
+/* cta */
+.cta{margin:0 auto;max-width:880px;text-align:center;padding:64px 32px;border-radius:32px;position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.cta-glow{position:absolute;inset:auto 0 -60% 0;height:120%;background:radial-gradient(closest-side,rgba(34,229,138,.22),transparent);pointer-events:none}
+.cta h2{margin:0 auto 12px;max-width:16ch}
+.cta .sub{margin:0 auto 30px}
+
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;padding:50px 0 60px;color:#6f75a0;font-size:15px}
+
+.credit{position:fixed;right:14px;bottom:10px;z-index:40;font-size:12px;letter-spacing:.02em;color:rgba(238,240,255,.42);text-decoration:none;font-family:var(--body)}
+.credit:hover{color:rgba(238,240,255,.8)}
+@media (max-width:860px){
+  header nav{display:none}
+  .apps,.show{grid-template-columns:1fr}
+  .stage{height:280px}
+  .tag{display:none}
+  .orbit.o2{width:340px;height:340px;margin:-170px 0 0 -170px}
+  section{padding:90px 0}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  h1 .line span,.shine{transform:none}
+  .lead,.actions{opacity:1}
+  .reveal{opacity:1;transform:none}
+  .rotator{opacity:1}
+  .rotator span:first-child{opacity:1}
+}
+
+/* ---------- how it works + faq (SEO/AEO) ---------- */
+#how,#faq{padding:clamp(60px,9vw,110px) 0}
+#how h2,#faq h2{font-family:var(--display);font-size:clamp(2rem,4.5vw,3rem);line-height:1.1;margin:0 0 10px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:32px 0 0;padding:0;list-style:none}
+.steps li{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:26px}
+.steps .n{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--rgb);color:#06070d;font-weight:800;margin-bottom:12px}
+.steps h3{margin:0 0 6px;font-family:var(--display);font-size:1.25rem}
+.steps p{margin:0;color:var(--muted);font-size:1rem}
+.checks{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 0;padding:0;list-style:none}
+.checks li{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.95rem;color:var(--muted)}
+.faq{margin-top:28px;display:grid;gap:12px}
+.faq details{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+.faq summary{cursor:pointer;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:16px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:var(--green);font-size:1.4rem;line-height:1}
+.faq details[open] summary::after{content:"–"}
+.faq details p{margin:10px 0 0;color:var(--muted);font-size:1rem}
+.cta-soft{margin-top:30px;color:var(--muted)}
+.cta-soft a{color:var(--green)}
+
+.cta-buy{margin-top:34px;padding:26px;border:1px solid var(--line);border-radius:20px;background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.cta-buy p{margin:0;flex:1 1 280px;color:var(--muted)}
+.cta-link{color:var(--muted);font-size:.95rem}
+
+.trust{flex-basis:100%;margin:2px 0 0;font-size:.85rem;color:var(--muted);opacity:.85}
+#apps .card .row{flex-wrap:wrap;gap:10px}
+
+#guides{padding:clamp(60px,9vw,110px) 0}#guides h2{font-family:var(--display);font-size:clamp(2rem,4.5vw,3rem);line-height:1.1;margin:0 0 10px}.guides-list a{color:var(--text);text-decoration:none}.guides-list a:hover{color:var(--green)}
+</style>
+<link rel="canonical" href="https://codestore.lt/"><meta property="og:url" content="https://codestore.lt/"><meta property="og:type" content="website"><meta property="og:site_name" content="CodeStore"><meta name="twitter:card" content="summary_large_image"><meta name="robots" content="index, follow, max-image-preview:large"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://codestore.lt/#org","name":"CodeStore","url":"https://codestore.lt/","logo":"https://codestore.lt/assets/og.png","description":"A small app studio from Lithuania. One job per app, done properly.","address":{"@type":"PostalAddress","streetAddress":"Dūkštelių g. 61","addressLocality":"Dūkštelių k., Vilniaus r. sav.","addressCountry":"LT"},"legalName":"MB IK Taškuota","taxID":"306120504","vatID":"LT100019864317","email":"support@codestore.lt","contactPoint":{"@type":"ContactPoint","contactType":"customer support","email":"support@codestore.lt","availableLanguage":["en","lt"]}},{"@type":"WebSite","@id":"https://codestore.lt/#site","url":"https://codestore.lt/","name":"CodeStore","inLanguage":"en","publisher":{"@id":"https://codestore.lt/#org"}},{"@type":"SoftwareApplication","@id":"https://codestore.lt/#crashlens","name":"CrashLens","description":"PC doctor for Windows 11. Finds the cause of blue screens, freezes, driver crashes and programs that close by themselves, explains it in plain language and fixes what can be fixed with one button, after asking.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 11","url":"https://codestore.lt/#crashlens","image":"https://codestore.lt/assets/og.png","featureList":["Blue screen (BSOD) analysis","Freeze and program crash analysis","Driver crash detection","Disk health check","Windows Update check","Virus protection check","Free space and memory check","Restore point before every fix"],"publisher":{"@id":"https://codestore.lt/#org"},"offers":{"@type":"Offer","price":"4.99","priceCurrency":"EUR","availability":"https://schema.org/InStock","url":"https://codestore.lt/#apps"}},{"@type":"FAQPage","@id":"https://codestore.lt/#faq","mainEntity":[{"@type":"Question","name":"What is CodeStore?","acceptedAnswer":{"@type":"Answer","text":"CodeStore is a small app studio from Lithuania. Each app does one job properly, speaks plain language and keeps itself up to date. The first app is CrashLens for Windows 11, and more apps are on the way."}},{"@type":"Question","name":"Why does my Windows 11 PC keep crashing?","acceptedAnswer":{"@type":"Answer","text":"The most common causes are a faulty or outdated driver, a failing disk, too little free space or memory, a broken Windows update, or a program that clashes with the system. Windows records every crash, but in a form most people can't read. CrashLens reads those records and tells you which cause it is on your PC."}},{"@type":"Question","name":"What is CrashLens?","acceptedAnswer":{"@type":"Answer","text":"CrashLens is a PC doctor app for Windows 11 made by CodeStore. It finds the cause of blue screens, freezes and crashes, explains it in plain language and fixes what can be fixed with one button."}},{"@type":"Question","name":"Will CrashLens change anything without asking?","acceptedAnswer":{"@type":"Answer","text":"No. CrashLens never changes anything without your OK, and it makes a Windows restore point before any fix, so you can always go back."}},{"@type":"Question","name":"Do I need to be good with computers?","acceptedAnswer":{"@type":"Answer","text":"No. There are no error codes. Every problem says what it means and what to do, in normal words."}},{"@type":"Question","name":"How much does CrashLens cost?","acceptedAnswer":{"@type":"Answer","text":"4,99 € once. No subscription. One licence works on up to 3 PCs, and all updates are included."}},{"@type":"Question","name":"How do I get my licence key?","acceptedAnswer":{"@type":"Answer","text":"You pay securely by Stripe. Your licence key appears right away and is also sent to your email. If you lose it, you can recover it on the Lost your key page."}},{"@type":"Question","name":"Which Windows versions does it work on?","acceptedAnswer":{"@type":"Answer","text":"CrashLens is made for Windows 11."}}]},{"@type":"ItemList","@id":"https://codestore.lt/#apps","name":"CodeStore apps","itemListElement":[{"@type":"ListItem","position":1,"item":{"@id":"https://codestore.lt/#crashlens"}}]}]}</script><meta name="msvalidate.01" content="78598F2C1389035466CC54C996C15361">
+</head>
+<body>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor-glow" id="cglow" aria-hidden="true"></div>
+<div class="cursor-ring" id="cring" aria-hidden="true"></div>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="CodeStore home">
+      <img src="assets/logo.svg" alt="" width="34" height="34">
+      codestore
+    </a>
+    <nav aria-label="Main"><a href="#apps">Apps</a> <a href="#crashlens">CrashLens</a> <a href="#faq">FAQ</a> <a href="#ideas">Ideas</a> <a href="/guides/">Guides</a></nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title" style="padding-top:60px">
+    <div class="wrap">
+      <a class="pill" href="#crashlens"><b>New</b> CrashLens fixes PC crashes</a>
+      <h1 id="hero-title"><span class="line"><span>Apps that</span></span><span class="line"><span class="shine">just work.</span></span></h1>
+      <p class="lead">A small app studio from Lithuania. Each app fixes one real, everyday problem, speaks plain language and keeps itself up to date. First up: CrashLens, which finds out why your Windows PC keeps crashing.</p>
+      <p class="rotator" aria-label="Tools that fix your PC, save your time and explain themselves"><span>Tools that fix your PC.</span><span>Tools that save your time.</span><span>Tools that explain themselves.</span></p>
+      <div class="actions">
+        <a class="btn btn-main" href="#crashlens">Meet CrashLens</a>
+        <a class="btn btn-line" href="#faq">Questions &amp; answers</a>
+      </div>
+      <p class="fine">CrashLens: 4,99 € · one payment · up to 3 PCs. Made by hand in Lithuania.</p>
+
+      <div class="stage" id="stage" aria-hidden="true">
+        <div class="orbit o2"></div>
+        <div class="orbit"></div>
+        <div class="glow"></div>
+        <div class="app3d" id="app3d"><img src="assets/crashlens-icon.png" alt=""></div>
+        <div class="tag t1"><span class="dot" style="background:#ef4444"></span><b>3 crashes</b> found</div>
+        <div class="tag t2"><span class="dot" style="background:#22c55e"></span>Disk C: <b>healthy</b></div>
+        <div class="tag t3"><span class="dot" style="background:#3b82ff"></span><b>Fix everything</b> · done</div>
+      </div>
+    </div>
+    <div class="ticker" aria-label="What CrashLens checks">
+      <div class="ticker-track">
+        <span>Blue screens</span><span>Freezes</span><span>Driver crashes</span><span>Disk health</span><span>Windows Update</span><span>Program crashes</span><span>Virus protection</span><span>Free space</span><span>Memory</span>
+        <span aria-hidden="true">Blue screens</span><span aria-hidden="true">Freezes</span><span aria-hidden="true">Driver crashes</span><span aria-hidden="true">Disk health</span><span aria-hidden="true">Windows Update</span><span aria-hidden="true">Program crashes</span><span aria-hidden="true">Virus protection</span><span aria-hidden="true">Free space</span><span aria-hidden="true">Memory</span>
+      </div>
+    </div>
+  </section>
+
+  
+
+  <section id="apps" aria-labelledby="apps-title">
+    <div class="wrap">
+      <h2 id="apps-title" class="reveal">The apps</h2>
+      <p class="sub reveal">Each one does one thing, speaks plain language and keeps itself up to date.</p>
+      <div class="apps">
+        <article class="card tilt reveal">
+          <div class="card-head">
+            <img src="assets/crashlens-icon.png" alt="" width="68" height="68">
+            <div>
+              <h3>CrashLens</h3>
+              <p class="meta">PC doctor for Windows 11</p>
+            </div>
+          </div>
+          <p>Blue screens, freezes, programs that close by themselves. CrashLens reads what Windows recorded, tells you what went wrong in normal words, and fixes what can be fixed with one button.</p>
+          <div class="row"><a class="btn btn-main" href="buy.php">Get CrashLens – 4,99 €</a> <a class="btn btn-line" href="#crashlens">See what it does</a></div>
+          <p class="meta" style="margin-top:14px">Secure payment by Stripe. Your licence key arrives right away and by email. <a href="/recover.php" style="color:inherit">Lost your key?</a></p>
+        </article>
+        <article class="card soon tilt reveal">
+          <div>
+            <div class="q" aria-hidden="true">?</div>
+            <h3 style="margin-top:20px">Next app</h3>
+            <p>Being built right now. It lands here when it's ready.</p>
+          </div>
+          <div class="row"><span class="status wip">In the works</span></div>
+        </article>
+      </div>
+    </div>
+  </section><section id="crashlens" aria-labelledby="cl-title" style="padding-top:0">
+    <div class="wrap">
+      <div class="spot reveal">
+        <div class="spot-head">
+          <img src="assets/crashlens-icon.png" alt="" width="44" height="44">
+          <div>
+            <p class="spot-kicker">App spotlight</p>
+            <h2 id="cl-title" class="spot-title">PC keeps crashing? CrashLens tells you why and fixes it.</h2>
+          </div>
+        </div>
+        <div class="show">
+          <figure class="screen" style="margin:0">
+            <div class="screen-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+            <img src="assets/crashlens-app.webp" alt="CrashLens home screen with a health score of 37 out of 100, the problems it found and a Fix everything button" width="1180" height="760" loading="lazy">
+          </figure>
+          <ul class="points">
+            <li>
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></span>
+              <div><h3>Finds the real cause</h3><p>Reads the crash records Windows keeps and shows what keeps going wrong.</p></div>
+            </li>
+            <li>
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"></path></svg></span>
+              <div><h3>Fixes it, after asking</h3><p>Makes a restore point first and never changes anything without your OK.</p></div>
+            </li>
+            <li>
+              <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg></span>
+              <div><h3>Talks like a person</h3><p>No error codes. Every problem says what it means and what to do.</p></div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section><section id="how"><div class="wrap"><h2 class="reveal">How CrashLens works</h2><p class="sub reveal">Three steps. No error codes, no guessing.</p><ol class="steps"><li class="reveal"><span class="n">1</span><h3>Scan</h3><p>Open CrashLens and press Scan. It reads the crash and error records Windows already keeps: blue screens, freezes, driver crashes and programs that close by themselves.</p></li><li class="reveal"><span class="n">2</span><h3>Understand</h3><p>You get a health score and a short list of problems. Each one says in normal words what happened, why, and what to do.</p></li><li class="reveal"><span class="n">3</span><h3>Fix, after asking</h3><p>Press Fix. CrashLens makes a restore point first and changes nothing without your OK.</p></li></ol><ul class="checks reveal" aria-label="What CrashLens checks"><li>Blue screens</li><li>Freezes</li><li>Driver crashes</li><li>Disk health</li><li>Windows Update</li><li>Program crashes</li><li>Virus protection</li><li>Free space</li><li>Memory</li></ul><div class="cta-buy reveal"><p><b>Fix your PC today.</b> 4,99 € once, no subscription, works on up to 3 PCs.</p><a class="btn btn-main" href="buy.php">Get CrashLens</a><p class="trust">Secure payment by Stripe · Key arrives instantly · Restore point before every fix · <a href="/terms.html">Terms</a> · 14-day refund</p></div></div></section><section id="faq"><div class="wrap"><h2 class="reveal">Questions &amp; answers</h2><p class="sub reveal">About CodeStore and our apps.</p><div class="faq"><details class="reveal" open=""><summary>What is CodeStore?</summary><p>CodeStore is a small app studio from Lithuania. Each app does one job properly, speaks plain language and keeps itself up to date. The first app is CrashLens for Windows 11, and more apps are on the way.</p></details><details class="reveal"><summary>Why does my Windows 11 PC keep crashing?</summary><p>The most common causes are a faulty or outdated driver, a failing disk, too little free space or memory, a broken Windows update, or a program that clashes with the system. Windows records every crash, but in a form most people can't read. CrashLens reads those records and tells you which cause it is on your PC.</p></details><details class="reveal"><summary>What is CrashLens?</summary><p>CrashLens is a PC doctor app for Windows 11 made by CodeStore. It finds the cause of blue screens, freezes and crashes, explains it in plain language and fixes what can be fixed with one button.</p></details><details class="reveal"><summary>Will CrashLens change anything without asking?</summary><p>No. CrashLens never changes anything without your OK, and it makes a Windows restore point before any fix, so you can always go back.</p></details><details class="reveal"><summary>Do I need to be good with computers?</summary><p>No. There are no error codes. Every problem says what it means and what to do, in normal words.</p></details><details class="reveal"><summary>How much does CrashLens cost?</summary><p>4,99 € once. No subscription. One licence works on up to 3 PCs, and all updates are included.</p></details><details class="reveal"><summary>How do I get my licence key?</summary><p>You pay securely by Stripe. Your licence key appears right away and is also sent to your email. If you lose it, you can recover it on the <a href="recover.php">Lost your key</a> page.</p></details><details class="reveal"><summary>Which Windows versions does it work on?</summary><p>CrashLens is made for Windows 11.</p></details></div><div class="cta-buy reveal"><p>CrashLens costs 4,99 € once. No subscription, up to 3 PCs, all updates included.</p><a class="btn btn-main" href="buy.php">Get CrashLens – 4,99 €</a> <a class="cta-link" href="recover.php">Already bought?</a><p class="trust">Secure payment by Stripe · Key arrives instantly · Restore point before every fix · <a href="/terms.html">Terms</a> · 14-day refund</p></div></div></section>
+
+  <section id="guides"><div class="wrap"><h2 class="reveal">PC help guides</h2><p class="sub reveal">Free, plain-language answers to the Windows 11 problems people ask about most.</p><ul class="steps guides-list"><li class="reveal"><h3><a href="/guides/windows-11-keeps-crashing.html">Why does Windows 11 keep crashing?</a></h3><p>Windows 11 keeps crashing, restarting or closing programs? The 6 most common causes, how to find which one it is on your PC, and how to fix it step by step.</p></li><li class="reveal"><h3><a href="/guides/blue-screen-windows-11.html">Blue screen on Windows 11: what it means and how to fix it</a></h3><p>Got a blue screen (BSOD) or black crash screen on Windows 11? What the stop code means, the most common codes explained in plain words, and how to stop it happening again.</p></li><li class="reveal"><h3><a href="/guides/pc-freezes-randomly.html">Why does my PC freeze randomly?</a></h3><p>Windows 11 PC freezes for a few seconds or completely locks up? The most common causes, how to check each one, and how to stop the freezes.</p></li></ul></div></section><section id="ideas" aria-labelledby="idea-title" style="padding-top:20px">
+    <div class="wrap">
+      <div class="cta reveal">
+        <div class="cta-glow" aria-hidden="true"></div>
+        <h2 id="idea-title">Got a problem an app should fix?</h2>
+        <p class="sub">Tell us. The best ideas become the next app on this page.</p>
+        <a class="btn btn-main" href="https://docs.google.com/forms/d/e/1FAIpQLSc4knrBOUDuG-BBmd3cy9-FANWj4A4y475GqQqXXBMvUsfGSg/viewform?usp=pp_url&amp;entry.1787237699=Idea">Send your idea</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<span class="credit">built by plytasuja</span>
+<footer>
+  <div class="wrap">
+    <span>© 2026 CodeStore, Lithuania</span>
+    <span>Made by hand, one app at a time. Built by plytasuja.</span>
+  </div>
+<nav class="legal-links" style="margin-top:10px;font-size:.85rem;opacity:.8"><a href="/guides/">Guides</a> · <a href="/seller.html">Seller info</a> · <a href="/terms.html">Terms of sale</a> · <a href="/privacy.html">Privacy</a> · <a href="mailto:support@codestore.lt">support@codestore.lt</a></nav></footer>
+
+<script>
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Scroll reveals
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }), { threshold: 0.15 });
+  document.querySelectorAll(".reveal").forEach((el, i) => {
+    el.style.transitionDelay = (i % 3) * 90 + "ms";
+    io.observe(el);
+  });
+
+  if (still) return;
+
+
+  // Mouse effect: glow eases after the pointer, ring follows closely and grows on links
+  if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
+    const glow = document.getElementById("cglow"), ring = document.getElementById("cring");
+    let tx = innerWidth / 2, ty = innerHeight / 2, gx = tx, gy = ty, rx = tx, ry = ty, spin = 0;
+    addEventListener("pointermove", (e) => {
+      tx = e.clientX; ty = e.clientY; document.body.classList.add("has-mouse");
+    });
+    document.addEventListener("pointerleave", () => document.body.classList.remove("has-mouse"));
+    document.querySelectorAll("a, button, .tilt").forEach((el) => {
+      el.addEventListener("pointerenter", () => ring.classList.add("big"));
+      el.addEventListener("pointerleave", () => ring.classList.remove("big"));
+    });
+    (function follow() {
+      gx += (tx - gx) * 0.08; gy += (ty - gy) * 0.08;
+      rx += (tx - rx) * 0.35; ry += (ty - ry) * 0.35;
+      spin = (spin + 1.2) % 360;
+      glow.style.transform = `translate(${gx}px, ${gy}px)`;
+      ring.style.transform = `translate(${rx}px, ${ry}px)`;
+      glow.style.setProperty("--spin", spin + "deg");
+      requestAnimationFrame(follow);
+    })();
+  }
+
+  // Particle field that follows the mouse
+  const c = document.getElementById("field"), x = c.getContext("2d");
+  let W, H, dpr, pts = [], mouse = { x: -999, y: -999 };
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr;
+    const n = Math.round(Math.min(110, innerWidth / 12));
+    pts = Array.from({ length: n }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - .5) * .25 * dpr, vy: (Math.random() - .5) * .25 * dpr
+    }));
+  }
+  addEventListener("resize", size); size();
+  addEventListener("pointermove", (e) => { mouse.x = e.clientX * dpr; mouse.y = e.clientY * dpr; });
+  const R = 130, COLS = ["255,59,92", "34,229,138", "59,130,255"];
+  (function tick() {
+    x.clearRect(0, 0, W, H);
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > W) p.vx *= -1;
+      if (p.y < 0 || p.y > H) p.vy *= -1;
+      const dx = p.x - mouse.x, dy = p.y - mouse.y, d = Math.hypot(dx, dy);
+      if (d < R * dpr) { p.x += dx / d * 1.6; p.y += dy / d * 1.6; }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      x.fillStyle = "rgba(190,200,255,.55)";
+      x.beginPath(); x.arc(a.x, a.y, 1.3 * dpr, 0, 7); x.fill();
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < R * dpr) {
+          x.strokeStyle = `rgba(${COLS[(i + j) % 3]},${(1 - d / (R * dpr)) * .4})`;
+          x.lineWidth = dpr * .8;
+          x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  })();
+
+  // 3D tilt of the floating app icon
+  const stage = document.getElementById("stage"), app = document.getElementById("app3d");
+  stage.addEventListener("pointermove", (e) => {
+    const r = stage.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+    app.style.transform = `rotateY(${px * 30}deg) rotateX(${-py * 30}deg)`;
+  });
+  stage.addEventListener("pointerleave", () => { app.style.transform = ""; });
+
+  // Cards: spotlight + tilt
+  document.querySelectorAll(".tilt").forEach((card) => {
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+      card.style.setProperty("--mx", px * 100 + "%");
+      card.style.setProperty("--my", py * 100 + "%");
+      card.style.transform = `perspective(900px) rotateY(${(px - .5) * 8}deg) rotateX(${-(py - .5) * 8}deg)`;
+    });
+    card.addEventListener("pointerleave", () => { card.style.transform = ""; });
+  });
+})();
+</script>
+
+
+<style>#cs-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:60;max-width:520px;margin:0 auto;background:#0d0f1c;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:16px 18px;box-shadow:0 20px 60px -20px rgba(0,0,0,.8);display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:.95rem}#cs-consent[hidden]{display:none}#cs-consent p{margin:0;flex:1 1 260px;color:#9aa0c3}#cs-consent button{font:inherit;font-weight:700;border-radius:12px;padding:10px 16px;cursor:pointer;border:1px solid rgba(255,255,255,.15);background:transparent;color:#eef0ff}#cs-consent button[data-c="yes"]{border:0;color:#06070d;background:linear-gradient(90deg,#ff3b5c,#22e58a 50%,#3b82ff)}</style>
+<div id="cs-consent" role="dialog" aria-label="Cookie consent" hidden><p>We use Google Analytics cookies to count visits and see which pages help. Nothing is collected unless you say yes. <a href="/privacy.html" style="color:#22e58a">Privacy</a></p><button type="button" data-c="no">No thanks</button><button type="button" data-c="yes">Accept</button></div>
+<script>
+(function(){var ID='G-N53HF3C9B8',KEY='cs-consent';
+function load(){if(window.__csGa)return;window.__csGa=1;var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+ID;document.head.appendChild(s);window.dataLayer=window.dataLayer||[];window.gtag=function(){window.dataLayer.push(arguments);};window.gtag('js',new Date());window.gtag('config',ID,{anonymize_ip:true});}
+var v=null;try{v=localStorage.getItem(KEY);}catch(e){}
+var box=document.getElementById('cs-consent');
+if(v==='yes'){load();}else if(v!=='no'&&box){box.hidden=false;}
+if(box){box.addEventListener('click',function(e){var c=e.target&&e.target.getAttribute('data-c');if(!c)return;try{localStorage.setItem(KEY,c);}catch(err){}box.hidden=true;if(c==='yes')load();});}
+})();
+</script>
+</body></html>

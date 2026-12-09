@@ -1,0 +1,15 @@
+:root{--bg:#06070d;--panel:#0d0f1c;--line:rgba(255,255,255,.09);--text:#eef0ff;--muted:#9aa0c3;--green:#22e58a;--rgb:linear-gradient(90deg,#ff3b5c,#22e58a 50%,#3b82ff)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:18px;line-height:1.7;-webkit-font-smoothing:antialiased}
+a{color:var(--green)}.wrap{width:min(780px,100% - 40px);margin-inline:auto}
+.top{border-bottom:1px solid var(--line);padding:16px 0}.top .wrap{display:flex;justify-content:space-between;align-items:center;width:min(1080px,100% - 40px)}
+.brand{display:flex;gap:10px;align-items:center;color:#fff;text-decoration:none;font-weight:800;font-size:20px}.top nav a{color:var(--muted);text-decoration:none;margin-left:18px}
+.crumbs{font-size:.85rem;color:var(--muted);margin:26px 0 8px}.crumbs a{color:var(--muted)}
+h1{font-size:clamp(2rem,5vw,3rem);line-height:1.08;letter-spacing:-.02em;margin:.2em 0 .3em}h2{font-size:1.6rem;line-height:1.2;margin:1.8em 0 .5em}h3{font-size:1.15rem;margin:1.4em 0 .3em}
+.meta{color:var(--muted);font-size:.9rem}p,li{color:#d6d9f2}
+.answer{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:14px;padding:18px 22px;margin:22px 0}
+ol li,ul li{margin:.4em 0}code{background:#151832;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.9em}
+table{width:100%;border-collapse:collapse;font-size:.95rem;margin:14px 0}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.cta{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px 26px;margin:40px 0}.cta h2{margin-top:0}
+.btn{display:inline-block;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:14px;color:#06070d;background:var(--rgb);margin-right:12px}.trust{font-size:.85rem;color:var(--muted)}
+.foot{border-top:1px solid var(--line);margin-top:60px;padding:26px 0;font-size:.9rem;color:var(--muted)}.foot a{color:var(--muted);margin-right:6px}.foot span{display:block;margin-top:8px}
+.cards{display:grid;gap:14px;margin:24px 0;padding:0;list-style:none}.cards li{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}.cards a{font-weight:700;font-size:1.15rem}
