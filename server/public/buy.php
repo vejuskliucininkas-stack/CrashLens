@@ -1,5 +1,5 @@
 <?php
-// "Buy CrashLens" -> Stripe Checkout (3,99 EUR).
+// "Buy CrashLens" -> Stripe Checkout (4,99 EUR, VAT included).
 declare(strict_types=1);
 require __DIR__ . '/_lib/core.php';
 

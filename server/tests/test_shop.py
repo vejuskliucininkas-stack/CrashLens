@@ -57,7 +57,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.path == "/v1/checkout/sessions":
             n = int(self.headers.get("Content-Length", 0))
             form = urllib.parse.parse_qs(self.rfile.read(n).decode())
-            assert form["line_items[0][price_data][unit_amount]"] == ["399"]
+            assert form["line_items[0][price_data][unit_amount]"] == ["499"]
             assert form["line_items[0][price_data][currency]"] == ["eur"]
             assert self.headers.get("Authorization", "").startswith("Basic ")
             sid = f"cs_test_{len(Fake.sessions):04d}abcdefghij"
@@ -77,7 +77,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
                     "id": sid,
                     "payment_status": "paid" if Fake.paid else "unpaid",
                     "customer_details": {"email": "buyer@example.com"},
-                    "amount_total": 399,
+                    "amount_total": 499,
                     "currency": "eur",
                 },
             )
@@ -287,7 +287,7 @@ def test_webhook_creates_and_emails_key_and_refund_revokes(shop):
                     "id": "cs_test_webhook0000000001",
                     "payment_status": "paid",
                     "customer_details": {"email": "hook@example.com"},
-                    "amount_total": 399,
+                    "amount_total": 499,
                     "currency": "eur",
                 }
             },

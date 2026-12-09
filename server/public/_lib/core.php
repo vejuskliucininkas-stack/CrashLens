@@ -8,7 +8,7 @@
  */
 declare(strict_types=1);
 
-const PRICE_CENTS = 399;            // 3,99 EUR
+const PRICE_CENTS = 499;            // 4,99 EUR
 const CURRENCY = 'eur';
 const PRODUCT_NAME = 'CrashLens';
 const MAX_MACHINES = 3;             // one licence works on up to 3 PCs
@@ -221,7 +221,7 @@ function stripe(string $method, string $path, array $params = []): array
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_USERPWD => $cfg['stripe_secret'] . ':',
         CURLOPT_TIMEOUT => 25,
-        CURLOPT_HTTPHEADER => ['Stripe-Version: 2024-06-20'],
+        CURLOPT_HTTPHEADER => ['Stripe-Version: 2025-03-31.basil'],
     ];
     if ($method === 'POST') {
         $opts[CURLOPT_URL] = $url;
@@ -251,9 +251,12 @@ function create_checkout(): array
             'price_data' => [
                 'currency' => CURRENCY,
                 'unit_amount' => PRICE_CENTS,
+                'tax_behavior' => 'inclusive', // 4,99 EUR is the final price, VAT included
                 'product_data' => [
                     'name' => PRODUCT_NAME,
                     'description' => 'PC doctor for Windows 11. One licence for up to 3 PCs, with all updates.',
+                    // Managed Payments needs a tax category: downloadable software, non-recreational, personal use
+                    'tax_code' => 'txcd_10202001',
                 ],
             ],
         ]],
